@@ -101,6 +101,7 @@ defmodule StreamystatServer.Jellyfin.Models.Item do
     field(:series_primary_image_tag, :string)
     field(:primary_image_thumb_tag, :string)
     field(:primary_image_logo_tag, :string)
+    field(:deleted, :boolean, default: false)
     belongs_to(:library, Library)
     belongs_to(:server, Server)
 
@@ -160,7 +161,8 @@ defmodule StreamystatServer.Jellyfin.Models.Item do
       :primary_image_aspect_ratio,
       :series_primary_image_tag,
       :primary_image_thumb_tag,
-      :primary_image_logo_tag
+      :primary_image_logo_tag,
+      :deleted
     ])
     |> validate_required([:jellyfin_id, :name, :type, :library_id, :server_id])
     |> unique_constraint([:jellyfin_id, :library_id])

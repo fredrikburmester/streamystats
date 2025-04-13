@@ -112,6 +112,7 @@ defmodule StreamystatServer.Jellyfin.Sync do
       libraries_processed: 0,
       items_processed: 0,
       errors: [],
+      items_deleted: 0,
       api_requests: 0,
       database_operations: 0,
       start_time: DateTime.utc_now()
@@ -179,6 +180,7 @@ defmodule StreamystatServer.Jellyfin.Sync do
     Items processed: #{final_metrics.items_processed}
     API requests: #{final_metrics.api_requests}
     Database operations: #{final_metrics.database_operations}
+    Items deleted: #{final_metrics.items_deleted || 0}
     Errors: #{length(final_metrics.errors)}
     """)
 
@@ -373,61 +375,59 @@ defmodule StreamystatServer.Jellyfin.Sync do
     Logger.info("Starting item sync for Jellyfin library #{jellyfin_library_id}")
 
     with {:ok, library} <- get_library_by_jellyfin_id(jellyfin_library_id, server.id) do
-
       try do
+        # First, get all existing jellyfin_ids for this library in our database
+        existing_jellyfin_ids = get_existing_jellyfin_ids(library.id)
+
+        # Track which IDs we find during sync to detect deletions later
+        {:ok, found_jellyfin_ids_agent} = Agent.start_link(fn -> MapSet.new() end)
 
         batch_size = Map.get(options, :item_page_size, @item_page_size)
         db_batch_size = Map.get(options, :db_batch_size, @db_batch_size)
 
         {total_count, errors} =
           Stream.resource(
-
             fn -> {0, 0, []} end,
-
-
             fn {start_index, total_fetched, acc_errors} ->
-
               if metrics_agent, do: update_metrics(metrics_agent, %{api_requests: 1})
 
               case Client.get_items_page(server, jellyfin_library_id, start_index, batch_size) do
                 {:ok, {items, total_count}} ->
                   if items == [] do
-
                     {:halt, {total_fetched, acc_errors}}
                   else
-
                     if metrics_agent, do: update_metrics(metrics_agent, %{items_processed: length(items)})
-
-
                     {[{items, total_count}], {start_index + batch_size, total_fetched + length(items), acc_errors}}
                   end
 
                 {:error, reason} ->
                   Logger.error("Error fetching items: #{inspect(reason)}")
-
                   if metrics_agent, do: update_metrics(metrics_agent, %{errors: [reason]})
                   {:halt, {total_fetched, [reason | acc_errors]}}
               end
             end,
-
-
             fn _acc -> :ok end
           )
           |> Stream.flat_map(fn {items, _} ->
-
             items
-            |> Enum.map(&map_jellyfin_item(&1, library.id, server.id))
+            |> Enum.map(fn jellyfin_item ->
+              # Track this item as found during sync
+              jellyfin_id = jellyfin_item["Id"]
+              Agent.update(found_jellyfin_ids_agent, fn set -> MapSet.put(set, jellyfin_id) end)
+
+              map_jellyfin_item(jellyfin_item, library.id, server.id)
+            end)
           end)
           |> Stream.chunk_every(db_batch_size)
           |> Stream.map(fn batch ->
             if metrics_agent, do: update_metrics(metrics_agent, %{database_operations: 1})
 
             case Repo.insert_all(
-                   Item,
-                   batch,
-                   on_conflict: {:replace_all_except, [:id]},
-                   conflict_target: [:jellyfin_id, :library_id]
-                 ) do
+                  Item,
+                  batch,
+                  on_conflict: {:replace_all_except, [:id]},
+                  conflict_target: [:jellyfin_id, :library_id]
+                ) do
               {count, nil} -> {count, []}
               {count, error} -> {count, [error]}
             end
@@ -436,15 +436,29 @@ defmodule StreamystatServer.Jellyfin.Sync do
             {total + count, all_errors ++ batch_errors}
           end)
 
+        # After syncing all items, mark items not found as deleted
+        found_jellyfin_ids = Agent.get(found_jellyfin_ids_agent, &(&1))
+        Agent.stop(found_jellyfin_ids_agent)
+
+        # Find IDs that exist in our DB but not in Jellyfin anymore
+        deleted_ids = MapSet.difference(MapSet.new(existing_jellyfin_ids), found_jellyfin_ids)
+        deleted_count = MapSet.size(deleted_ids)
+
+        if deleted_count > 0 do
+          # Mark these items as deleted
+          mark_items_deleted(deleted_ids, library.id)
+          if metrics_agent, do: update_metrics(metrics_agent, %{items_deleted: deleted_count})
+          Logger.info("Marked #{deleted_count} items as deleted in library #{library.name}")
+        end
 
         case errors do
           [] ->
-            Logger.info("Synced #{total_count} items for library #{library.name}")
+            Logger.info("Synced #{total_count} items for library #{library.name} (marked #{deleted_count} as deleted)")
             {:ok, total_count, []}
 
           _ ->
             Logger.warning(
-              "Synced #{total_count} items for library #{library.name} with #{length(errors)} errors"
+              "Synced #{total_count} items for library #{library.name} with #{length(errors)} errors (marked #{deleted_count} as deleted)"
             )
 
             {:partial, total_count, errors}
@@ -472,6 +486,24 @@ defmodule StreamystatServer.Jellyfin.Sync do
     end
   end
 
+  defp get_existing_jellyfin_ids(library_id) do
+    Repo.all(
+      from i in Item,
+      where: i.library_id == ^library_id and i.deleted == false,
+      select: i.jellyfin_id
+    )
+  end
+
+  defp mark_items_deleted(jellyfin_ids, library_id) do
+    jellyfin_ids_list = MapSet.to_list(jellyfin_ids)
+
+    from(i in Item,
+      where: i.jellyfin_id in ^jellyfin_ids_list and i.library_id == ^library_id
+    )
+    |> Repo.update_all(set: [deleted: true, updated_at: NaiveDateTime.utc_now()])
+
+    Logger.info("Marked #{length(jellyfin_ids_list)} items as deleted in library #{library_id}")
+  end
 
   defp update_metrics(nil, _updates), do: :ok
   defp update_metrics(agent, updates) do
