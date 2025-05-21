@@ -17,6 +17,8 @@ import { getSimilarStatistics } from "@/lib/db/similar-statistics";
 import { SimilarStatstics } from "./SimilarStatstics";
 import { MostWatchedItems } from "./MostWatchedItems";
 import { UserLeaderboard } from "./UserLeaderboard";
+import { getFavoriteActors } from "@/lib/db/favorite-actors";
+import FavoriteActors from "./FavoriteActors";
 
 interface ServerWithStats extends Server {
   statistics?: Statistics;
@@ -78,6 +80,7 @@ async function GeneralStats({
   const similarData = await getSimilarStatistics(server.id);
   const isAdmin = await isUserAdmin();
   const data = await getStatistics(server.id, startDate, endDate);
+  const favoriteActors = await getFavoriteActors(server.id);
 
   const mostWatchedItems = {
     Movie: [] as MostWatchedItem[],
@@ -96,6 +99,7 @@ async function GeneralStats({
       <SimilarStatstics data={similarData} server={server} />
       <Suspense fallback={<Skeleton className="h-48 w-full" />}>
         <MostWatchedItems data={mostWatchedItems} server={server} />
+        <FavoriteActors data={favoriteActors} server={server} />
       </Suspense>
       {isAdmin ? <UserLeaderboard server={server} /> : null}
     </div>

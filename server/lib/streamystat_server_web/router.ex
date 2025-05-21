@@ -76,6 +76,7 @@ defmodule StreamystatServerWeb.Router do
       get("/statistics/library", UserStatisticsController, :library_stats)
       get("/statistics/unwatched", StatisticsController, :unwatched)
       get("/statistics/recommendations/me", RecommendationController, :for_me)
+      get("/statistics/favorite-actors", StatisticsController, :get_favorite_actors)
 
       get(
         "/statistics/recommendations/similar_to/:item_id",
@@ -92,6 +93,15 @@ defmodule StreamystatServerWeb.Router do
       # get("/me", UserController, :me)
       resources("/libraries", LibraryController, only: [:index, :show])
       resources("/users", UserController, only: [:index, :show])
+
+      # Statistics routes
+      get("/statistics", StatisticsController, :get_statistics)
+      get("/statistics/watchtime-per-day", StatisticsController, :watchtime_per_day)
+      get("/statistics/total-watchtime", StatisticsController, :total_watchtime)
+      get("/statistics/items", StatisticsController, :item_statistics)
+      get("/statistics/unwatched-items", StatisticsController, :unwatched_items)
+      get("/statistics/items/:item_id", StatisticsController, :get_item_statistics)
+      get("/statistics/favorite-actors", StatisticsController, :get_favorite_actors)
     end
   end
 end
