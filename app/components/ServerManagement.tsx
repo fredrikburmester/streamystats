@@ -1,9 +1,11 @@
 "use client";
 
-import { Server } from "@/lib/db";
 import { preferredServerIdAtom, serverOrderAtom } from "@/lib/atoms/serverAtom";
+import { Server } from "@/lib/db";
 import { useAtom } from "jotai";
-import { useState } from "react";
+import { Star, StarOff } from "lucide-react";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
 import {
   Card,
   CardContent,
@@ -11,9 +13,6 @@ import {
   CardHeader,
   CardTitle,
 } from "./ui/card";
-import { Button } from "./ui/button";
-import { Star, StarOff } from "lucide-react";
-import { Badge } from "./ui/badge";
 
 interface ServerManagementProps {
   servers: Server[];

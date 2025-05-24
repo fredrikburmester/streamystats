@@ -1,7 +1,9 @@
 "use client";
 
+import { preferredServerIdAtom, serverOrderAtom } from "@/lib/atoms/serverAtom";
 import { Server } from "@/lib/db";
 import { cn } from "@/lib/utils";
+import { useAtom } from "jotai";
 import {
   Check,
   ChevronsUpDown,
@@ -19,9 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { SidebarMenuButton } from "./ui/sidebar";
-import { useAtom } from "jotai";
-import { preferredServerIdAtom, serverOrderAtom } from "@/lib/atoms/serverAtom";
 
 interface Props extends React.HTMLAttributes<HTMLButtonElement> {
   servers: Server[];

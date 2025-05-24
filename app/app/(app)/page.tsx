@@ -1,7 +1,7 @@
 "use client";
 
-import { getServers } from "@/lib/db";
 import { preferredServerIdAtom, serverOrderAtom } from "@/lib/atoms/serverAtom";
+import { getServers } from "@/lib/db";
 import { useAtom } from "jotai";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
