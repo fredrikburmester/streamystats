@@ -42,6 +42,7 @@ const SERVER_PUBLIC_SELECT = {
   excludedUserIds: servers.excludedUserIds,
   excludedLibraryIds: servers.excludedLibraryIds,
   embeddingStopRequested: servers.embeddingStopRequested,
+  hideUpdateNotifications: servers.hideUpdateNotifications,
   timezone: servers.timezone,
   createdAt: servers.createdAt,
   updatedAt: servers.updatedAt,

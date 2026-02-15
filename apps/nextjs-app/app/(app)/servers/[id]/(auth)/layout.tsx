@@ -38,10 +38,12 @@ async function SideBarContent({ params }: { params: Promise<{ id: string }> }) {
     redirect(`/servers/${id}/login`);
   }
 
+  const server = servers.find((s) => s.id === Number(id));
+
   return (
     <>
       <SideBar servers={servers} me={me} allowedToCreateServer={isAdmin} />
-      {isAdmin && <UpdateNotifier />}
+      {isAdmin && !server?.hideUpdateNotifications && <UpdateNotifier />}
     </>
   );
 }

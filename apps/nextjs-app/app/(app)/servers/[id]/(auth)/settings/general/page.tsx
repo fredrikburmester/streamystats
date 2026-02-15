@@ -12,6 +12,7 @@ import { MergeItemsManager } from "../MergeItemsManager";
 import { UpdateConnection } from "../UpdateConnection";
 import { VersionSection } from "../VersionSection";
 import { TimezoneManager } from "./TimezoneManager";
+import { UpdateNotificationSetting } from "./UpdateNotificationSetting";
 
 export default async function GeneralSettings(props: {
   params: Promise<{ id: string }>;
@@ -34,6 +35,10 @@ export default async function GeneralSettings(props: {
 
       <div className="space-y-8">
         <VersionSection />
+        <UpdateNotificationSetting
+          serverId={server.id}
+          currentValue={server.hideUpdateNotifications}
+        />
         <TimezoneManager
           serverId={server.id}
           currentTimezone={server.timezone}

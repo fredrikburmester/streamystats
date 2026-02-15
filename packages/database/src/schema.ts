@@ -121,6 +121,9 @@ export const servers = pgTable(
     autoGenerateEmbeddings: boolean("auto_generate_embeddings")
       .notNull()
       .default(false),
+    hideUpdateNotifications: boolean("hide_update_notifications")
+      .notNull()
+      .default(false),
     testMigrationField: text("test_migration_field"),
 
     // Generic embedding configuration

@@ -79,3 +79,41 @@ export async function updateServerTimezoneAction(
     };
   }
 }
+
+/**
+ * Server action to toggle hide update notifications setting
+ * @param serverId - The ID of the server to update
+ * @param value - Whether to hide update notifications
+ */
+export async function updateHideUpdateNotificationsAction(
+  serverId: number,
+  value: boolean,
+) {
+  try {
+    await db
+      .update(servers)
+      .set({ hideUpdateNotifications: value, updatedAt: new Date() })
+      .where(eq(servers.id, serverId));
+
+    revalidatePath(`/servers/${serverId}`);
+
+    return {
+      success: true,
+      message: value
+        ? "Update notifications hidden"
+        : "Update notifications enabled",
+    };
+  } catch (error) {
+    console.error(
+      "Server action - Error updating hide update notifications:",
+      error,
+    );
+    return {
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Failed to update notification setting",
+    };
+  }
+}

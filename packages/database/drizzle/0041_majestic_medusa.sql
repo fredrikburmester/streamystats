@@ -1,0 +1,1 @@
+ALTER TABLE "servers" ADD COLUMN "hide_update_notifications" boolean DEFAULT false NOT NULL;
