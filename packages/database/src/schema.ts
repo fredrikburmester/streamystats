@@ -859,6 +859,54 @@ export const itemPeople = pgTable(
   ]
 );
 
+// Webhooks table - user-configured webhook notifications
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: serial("id").primaryKey(),
+    serverId: integer("server_id")
+      .notNull()
+      .references(() => servers.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    headers: jsonb("headers").$type<Record<string, string>>().default({}),
+    triggerType: text("trigger_type").notNull(),
+    triggerConditions: jsonb("trigger_conditions").$type<Record<string, unknown>>().default({}),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("webhooks_server_id_idx").on(table.serverId),
+    index("webhooks_server_trigger_idx").on(table.serverId, table.triggerType),
+  ]
+);
+
+// Webhook deliveries table - delivery log for debugging
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    webhookId: integer("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    serverId: integer("server_id")
+      .notNull()
+      .references(() => servers.id, { onDelete: "cascade" }),
+    triggerType: text("trigger_type").notNull(),
+    sessionKey: text("session_key"),
+    payload: jsonb("payload").notNull(),
+    statusCode: integer("status_code"),
+    success: boolean("success").notNull(),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("webhook_deliveries_webhook_id_idx").on(table.webhookId),
+    index("webhook_deliveries_webhook_session_idx").on(table.webhookId, table.sessionKey),
+  ]
+);
+
 // Watchlists table - user-created lists of media items
 export const watchlists = pgTable(
   "watchlists",
@@ -923,6 +971,8 @@ export const serversRelations = relations(servers, ({ many }) => ({
   people: many(people),
   itemPeople: many(itemPeople),
   jobConfigurations: many(serverJobConfigurations),
+  webhooks: many(webhooks),
+  webhookDeliveries: many(webhookDeliveries),
 }));
 
 export const serverJobConfigurationsRelations = relations(
@@ -1054,6 +1104,28 @@ export const hiddenRecommendationsRelations = relations(
   })
 );
 
+export const webhooksRelations = relations(webhooks, ({ one, many }) => ({
+  server: one(servers, {
+    fields: [webhooks.serverId],
+    references: [servers.id],
+  }),
+  deliveries: many(webhookDeliveries),
+}));
+
+export const webhookDeliveriesRelations = relations(
+  webhookDeliveries,
+  ({ one }) => ({
+    webhook: one(webhooks, {
+      fields: [webhookDeliveries.webhookId],
+      references: [webhooks.id],
+    }),
+    server: one(servers, {
+      fields: [webhookDeliveries.serverId],
+      references: [servers.id],
+    }),
+  })
+);
+
 export const watchlistsRelations = relations(watchlists, ({ one, many }) => ({
   server: one(servers, {
     fields: [watchlists.serverId],
@@ -1150,3 +1222,9 @@ export type NewPerson = typeof people.$inferInsert;
 
 export type ItemPerson = typeof itemPeople.$inferSelect;
 export type NewItemPerson = typeof itemPeople.$inferInsert;
+
+export type Webhook = typeof webhooks.$inferSelect;
+export type NewWebhook = typeof webhooks.$inferInsert;
+
+export type WebhookDelivery = typeof webhookDeliveries.$inferSelect;
+export type NewWebhookDelivery = typeof webhookDeliveries.$inferInsert;

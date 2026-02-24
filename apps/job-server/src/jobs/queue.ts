@@ -29,6 +29,10 @@ import {
   schedulerMaintenanceWorker,
   SCHEDULER_MAINTENANCE_JOB_NAME,
 } from "./scheduler-maintenance";
+import {
+  webhookDeliveryWorker,
+  WEBHOOK_DELIVERY_JOB_NAME,
+} from "./webhook-worker";
 
 let bossInstance: PgBoss | null = null;
 
@@ -114,6 +118,7 @@ async function createQueues(boss: PgBoss) {
     BACKFILL_JOB_NAMES.BACKFILL_JELLYFIN_IDS,
     INFER_WATCHTIME_JOB_NAME,
     SCHEDULER_MAINTENANCE_JOB_NAME,
+    WEBHOOK_DELIVERY_JOB_NAME,
   ];
 
   for (const name of queueNames) {
@@ -156,6 +161,9 @@ async function registerJobHandlers(boss: PgBoss) {
 
   // Register scheduler maintenance job
   await boss.work(SCHEDULER_MAINTENANCE_JOB_NAME, { batchSize: 1 }, firstJob(schedulerMaintenanceWorker));
+
+  // Register webhook delivery worker
+  await boss.work(WEBHOOK_DELIVERY_JOB_NAME, { batchSize: 1 }, firstJob(webhookDeliveryWorker));
 
   console.log("[pg-boss] All job handlers registered successfully");
 }

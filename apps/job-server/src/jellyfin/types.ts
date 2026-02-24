@@ -105,6 +105,9 @@ export interface TrackedSession {
   transcodingAudioChannels?: number;
   transcodingHardwareAccelerationType?: string;
   transcodeReasons?: string[];
+
+  // Webhook tracking - which webhooks have already fired for this session
+  firedWebhookIds?: Set<number>;
 }
 
 export interface ActiveSessionResponse {

@@ -5,9 +5,11 @@ import {
   sessions,
   users,
   serverJobConfigurations,
+  webhooks,
   type NewActiveSession,
   type NewSession,
   type Server,
+  type Webhook,
 } from "@streamystats/database";
 import { JellyfinClient } from "../jellyfin/client";
 import {
@@ -18,6 +20,11 @@ import {
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { formatError } from "../utils/format-error";
 import { structuredLog as log } from "../utils/structured-log";
+import {
+  WEBHOOK_DELIVERY_JOB_NAME,
+  type WebhookDeliveryJobData,
+} from "./webhook-worker";
+import { getJobQueue } from "./queue";
 
 // ============================================================================
 // Configuration (hardcoded - no per-server customization for interval)
@@ -51,6 +58,9 @@ class SessionPoller {
   private lastPollAt: number | null = null;
   private totalPollCount = 0;
   private totalSuccessCount = 0;
+  private webhookCache: Map<number, { webhooks: Webhook[]; loadedAt: number }> =
+    new Map();
+  private static readonly WEBHOOK_CACHE_TTL_MS = 30_000;
 
   // ============================================================================
   // Public API
@@ -416,6 +426,9 @@ class SessionPoller {
       };
 
       trackedSessions.set(sessionKey, updatedRecord);
+
+      const pct = this.getPercentComplete(updatedRecord);
+      await this.evaluateWebhooks(server, updatedRecord, pct);
     }
 
     return trackedSessions;
@@ -749,6 +762,111 @@ class SessionPoller {
   }
 
   // ============================================================================
+  // Webhooks
+  // ============================================================================
+
+  private async getWebhooksForServer(serverId: number): Promise<Webhook[]> {
+    const cached = this.webhookCache.get(serverId);
+    if (cached && Date.now() - cached.loadedAt < SessionPoller.WEBHOOK_CACHE_TTL_MS) {
+      return cached.webhooks;
+    }
+
+    const result = await db
+      .select()
+      .from(webhooks)
+      .where(and(eq(webhooks.serverId, serverId), eq(webhooks.enabled, true)));
+
+    this.webhookCache.set(serverId, { webhooks: result, loadedAt: Date.now() });
+    return result;
+  }
+
+  invalidateWebhookCache(serverId: number): void {
+    this.webhookCache.delete(serverId);
+  }
+
+  private async evaluateWebhooks(
+    server: Server,
+    tracked: TrackedSession,
+    percentComplete: number
+  ): Promise<void> {
+    try {
+      const serverWebhooks = await this.getWebhooksForServer(server.id);
+      if (serverWebhooks.length === 0) return;
+
+      if (!tracked.firedWebhookIds) {
+        tracked.firedWebhookIds = new Set();
+      }
+
+      for (const webhook of serverWebhooks) {
+        if (tracked.firedWebhookIds.has(webhook.id)) continue;
+
+        if (webhook.triggerType === "playback_progress") {
+          const conditions = webhook.triggerConditions as Record<string, unknown> | null;
+          const threshold =
+            typeof conditions?.percentThreshold === "number"
+              ? conditions.percentThreshold
+              : 50;
+
+          if (percentComplete >= threshold) {
+            tracked.firedWebhookIds.add(webhook.id);
+
+            const payload: Record<string, unknown> = {
+              trigger: "playback_progress",
+              server: { id: server.id, name: server.name },
+              user: { id: tracked.userJellyfinId, name: tracked.userName },
+              item: {
+                id: tracked.itemId,
+                name: tracked.itemName,
+                type: tracked.seriesId ? "Episode" : "Movie",
+              },
+              session: {
+                percentComplete: Math.round(percentComplete * 10) / 10,
+                playDuration: tracked.playDuration,
+              },
+              triggeredAt: new Date().toISOString(),
+            };
+
+            const jobData: WebhookDeliveryJobData = {
+              webhookId: webhook.id,
+              serverId: server.id,
+              sessionKey: tracked.sessionKey,
+              triggerType: webhook.triggerType,
+              url: webhook.url,
+              headers: (webhook.headers as Record<string, string>) ?? {},
+              payload,
+            };
+
+            try {
+              const boss = await getJobQueue();
+              await boss.send(WEBHOOK_DELIVERY_JOB_NAME, jobData);
+              log("webhook", {
+                action: "enqueued",
+                webhookId: webhook.id,
+                serverId: server.id,
+                user: tracked.userName,
+                item: tracked.itemName,
+                percent: Math.round(percentComplete),
+              });
+            } catch (err) {
+              log("webhook", {
+                action: "enqueue-error",
+                webhookId: webhook.id,
+                error: formatError(err),
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      log("webhook", {
+        action: "evaluate-error",
+        serverId: server.id,
+        error: formatError(err),
+      });
+    }
+  }
+
+  // ============================================================================
   // Utilities
   // ============================================================================
 
@@ -856,6 +974,9 @@ class SessionPoller {
       lastActivityDate: toIso(session.lastActivityDate),
       lastPlaybackCheckIn: toIso(session.lastPlaybackCheckIn),
       lastUpdateTime: toIso(session.lastUpdateTime),
+      firedWebhookIds: session.firedWebhookIds
+        ? Array.from(session.firedWebhookIds)
+        : [],
     };
   }
 
@@ -876,12 +997,17 @@ class SessionPoller {
     const startTime = parseDate(obj.startTime);
     if (!startTime) return null;
 
+    const firedWebhookIds = Array.isArray(obj.firedWebhookIds)
+      ? new Set<number>(obj.firedWebhookIds as number[])
+      : undefined;
+
     return {
       ...(obj as unknown as TrackedSession),
       startTime,
       lastActivityDate: parseDate(obj.lastActivityDate),
       lastPlaybackCheckIn: parseDate(obj.lastPlaybackCheckIn),
       lastUpdateTime: parseDate(obj.lastUpdateTime) ?? startTime,
+      firedWebhookIds,
     };
   }
 }

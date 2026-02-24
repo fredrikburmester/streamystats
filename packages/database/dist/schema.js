@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.itemPeopleRelations = exports.peopleRelations = exports.watchlistItemsRelations = exports.watchlistsRelations = exports.hiddenRecommendationsRelations = exports.anomalyEventsRelations = exports.userFingerprintsRelations = exports.activityLocationsRelations = exports.sessionsRelations = exports.itemsRelations = exports.activitiesRelations = exports.usersRelations = exports.librariesRelations = exports.serverJobConfigurationsRelations = exports.serversRelations = exports.watchlistItems = exports.watchlists = exports.itemPeople = exports.people = exports.anomalyEvents = exports.userFingerprints = exports.activityLocations = exports.hiddenRecommendations = exports.activityLogCursors = exports.activeSessions = exports.sessions = exports.mediaSources = exports.items = exports.serverJobConfigurations = exports.jobResults = exports.activities = exports.users = exports.libraries = exports.servers = void 0;
+exports.itemPeopleRelations = exports.peopleRelations = exports.watchlistItemsRelations = exports.watchlistsRelations = exports.webhookDeliveriesRelations = exports.webhooksRelations = exports.hiddenRecommendationsRelations = exports.anomalyEventsRelations = exports.userFingerprintsRelations = exports.activityLocationsRelations = exports.sessionsRelations = exports.itemsRelations = exports.activitiesRelations = exports.usersRelations = exports.librariesRelations = exports.serverJobConfigurationsRelations = exports.serversRelations = exports.watchlistItems = exports.watchlists = exports.webhookDeliveries = exports.webhooks = exports.itemPeople = exports.people = exports.anomalyEvents = exports.userFingerprints = exports.activityLocations = exports.hiddenRecommendations = exports.activityLogCursors = exports.activeSessions = exports.sessions = exports.mediaSources = exports.items = exports.serverJobConfigurations = exports.jobResults = exports.activities = exports.users = exports.libraries = exports.servers = void 0;
 const pg_core_1 = require("drizzle-orm/pg-core");
 // Custom vector type that supports variable dimensions
 // This allows storing embeddings of any size without hardcoding dimensions
@@ -617,6 +617,44 @@ exports.itemPeople = (0, pg_core_1.pgTable)("item_people", {
     (0, pg_core_1.index)("item_people_item_idx").on(table.itemId),
     (0, pg_core_1.index)("item_people_type_idx").on(table.serverId, table.type),
 ]);
+// Webhooks table - user-configured webhook notifications
+exports.webhooks = (0, pg_core_1.pgTable)("webhooks", {
+    id: (0, pg_core_1.serial)("id").primaryKey(),
+    serverId: (0, pg_core_1.integer)("server_id")
+        .notNull()
+        .references(() => exports.servers.id, { onDelete: "cascade" }),
+    name: (0, pg_core_1.text)("name").notNull(),
+    url: (0, pg_core_1.text)("url").notNull(),
+    headers: (0, pg_core_1.jsonb)("headers").$type().default({}),
+    triggerType: (0, pg_core_1.text)("trigger_type").notNull(),
+    triggerConditions: (0, pg_core_1.jsonb)("trigger_conditions").$type().default({}),
+    enabled: (0, pg_core_1.boolean)("enabled").notNull().default(true),
+    createdAt: (0, pg_core_1.timestamp)("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: (0, pg_core_1.timestamp)("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    (0, pg_core_1.index)("webhooks_server_id_idx").on(table.serverId),
+    (0, pg_core_1.index)("webhooks_server_trigger_idx").on(table.serverId, table.triggerType),
+]);
+// Webhook deliveries table - delivery log for debugging
+exports.webhookDeliveries = (0, pg_core_1.pgTable)("webhook_deliveries", {
+    id: (0, pg_core_1.serial)("id").primaryKey(),
+    webhookId: (0, pg_core_1.integer)("webhook_id")
+        .notNull()
+        .references(() => exports.webhooks.id, { onDelete: "cascade" }),
+    serverId: (0, pg_core_1.integer)("server_id")
+        .notNull()
+        .references(() => exports.servers.id, { onDelete: "cascade" }),
+    triggerType: (0, pg_core_1.text)("trigger_type").notNull(),
+    sessionKey: (0, pg_core_1.text)("session_key"),
+    payload: (0, pg_core_1.jsonb)("payload").notNull(),
+    statusCode: (0, pg_core_1.integer)("status_code"),
+    success: (0, pg_core_1.boolean)("success").notNull(),
+    error: (0, pg_core_1.text)("error"),
+    createdAt: (0, pg_core_1.timestamp)("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+    (0, pg_core_1.index)("webhook_deliveries_webhook_id_idx").on(table.webhookId),
+    (0, pg_core_1.index)("webhook_deliveries_webhook_session_idx").on(table.webhookId, table.sessionKey),
+]);
 // Watchlists table - user-created lists of media items
 exports.watchlists = (0, pg_core_1.pgTable)("watchlists", {
     id: (0, pg_core_1.serial)("id").primaryKey(),
@@ -670,6 +708,8 @@ exports.serversRelations = (0, drizzle_orm_1.relations)(exports.servers, ({ many
     people: many(exports.people),
     itemPeople: many(exports.itemPeople),
     jobConfigurations: many(exports.serverJobConfigurations),
+    webhooks: many(exports.webhooks),
+    webhookDeliveries: many(exports.webhookDeliveries),
 }));
 exports.serverJobConfigurationsRelations = (0, drizzle_orm_1.relations)(exports.serverJobConfigurations, ({ one }) => ({
     server: one(exports.servers, {
@@ -776,6 +816,23 @@ exports.hiddenRecommendationsRelations = (0, drizzle_orm_1.relations)(exports.hi
     item: one(exports.items, {
         fields: [exports.hiddenRecommendations.itemId],
         references: [exports.items.id],
+    }),
+}));
+exports.webhooksRelations = (0, drizzle_orm_1.relations)(exports.webhooks, ({ one, many }) => ({
+    server: one(exports.servers, {
+        fields: [exports.webhooks.serverId],
+        references: [exports.servers.id],
+    }),
+    deliveries: many(exports.webhookDeliveries),
+}));
+exports.webhookDeliveriesRelations = (0, drizzle_orm_1.relations)(exports.webhookDeliveries, ({ one }) => ({
+    webhook: one(exports.webhooks, {
+        fields: [exports.webhookDeliveries.webhookId],
+        references: [exports.webhooks.id],
+    }),
+    server: one(exports.servers, {
+        fields: [exports.webhookDeliveries.serverId],
+        references: [exports.servers.id],
     }),
 }));
 exports.watchlistsRelations = (0, drizzle_orm_1.relations)(exports.watchlists, ({ one, many }) => ({
