@@ -2,11 +2,11 @@
 
 import {
   db,
-  webhooks,
-  webhookDeliveries,
-  type Webhook,
   type NewWebhook,
+  type Webhook,
   type WebhookDelivery,
+  webhookDeliveries,
+  webhooks,
 } from "@streamystats/database";
 import { and, desc, eq } from "drizzle-orm";
 
@@ -22,9 +22,7 @@ export const getWebhooksForServer = async ({
     .orderBy(desc(webhooks.createdAt));
 };
 
-export const createWebhook = async (
-  data: NewWebhook
-): Promise<Webhook> => {
+export const createWebhook = async (data: NewWebhook): Promise<Webhook> => {
   const [webhook] = await db.insert(webhooks).values(data).returning();
   return webhook;
 };
@@ -36,7 +34,17 @@ export const updateWebhook = async ({
 }: {
   webhookId: number;
   serverId: number;
-  data: Partial<Pick<Webhook, "name" | "url" | "headers" | "triggerType" | "triggerConditions" | "enabled">>;
+  data: Partial<
+    Pick<
+      Webhook,
+      | "name"
+      | "url"
+      | "headers"
+      | "triggerType"
+      | "triggerConditions"
+      | "enabled"
+    >
+  >;
 }): Promise<Webhook | null> => {
   const [updated] = await db
     .update(webhooks)

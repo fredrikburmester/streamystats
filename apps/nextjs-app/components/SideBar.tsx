@@ -22,6 +22,7 @@ import {
   TrendingUp,
   User as UserIcon,
   Users,
+  Webhook,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -120,6 +121,11 @@ const settings_items = [
     title: "Jobs",
     url: "/settings/jobs",
     icon: RefreshCw,
+  },
+  {
+    title: "Webhooks",
+    url: "/settings/webhooks",
+    icon: Webhook,
   },
   {
     title: "Exclusions",
