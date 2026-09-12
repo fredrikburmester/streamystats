@@ -2,7 +2,6 @@ import "server-only";
 
 import {
   db,
-  itemLibraries,
   items,
   libraries,
   servers,
@@ -10,16 +9,7 @@ import {
   users,
 } from "@streamystats/database";
 import type { AnyColumn } from "drizzle-orm";
-import {
-  and,
-  eq,
-  exists,
-  inArray,
-  notInArray,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
 
 export interface ExclusionSettings {
   excludedUserIds: string[];
@@ -135,9 +125,7 @@ export async function getStatisticsExclusions(
       : undefined,
 
     // For queries involving 'items' table (either direct or joined)
-    // Uses EXISTS to check if item has at least one library NOT in the excluded list.
-    // This correctly handles items that exist in multiple libraries.
-    itemLibraryExclusion: buildLibraryExclusionCondition(excludedLibraryIds),
+    itemLibraryExclusion: buildLibraryCondition(items.libraryId),
 
     // For 'users' table queries
     usersTableExclusion: hasUserExclusions
@@ -164,7 +152,7 @@ export function buildUserExclusionCondition(
 
 /**
  * Build a SQL condition to exclude items from excluded libraries.
- * Uses EXISTS subquery on item_libraries to handle items in multiple libraries.
+ * This should be used when joining sessions with items.
  * Returns undefined if no libraries are excluded.
  */
 export function buildLibraryExclusionCondition(
@@ -173,25 +161,12 @@ export function buildLibraryExclusionCondition(
   if (excludedLibraryIds.length === 0) {
     return undefined;
   }
-  return or(
-    exists(
-      db
-        .select({ one: sql`1` })
-        .from(itemLibraries)
-        .where(
-          and(
-            eq(itemLibraries.itemId, items.id),
-            notInArray(itemLibraries.libraryId, excludedLibraryIds),
-          ),
-        ),
-    ),
-    sql`NOT EXISTS (SELECT 1 FROM item_libraries WHERE item_id = ${items.id})`,
-  );
+  return notInArray(items.libraryId, excludedLibraryIds);
 }
 
 /**
- * Get item IDs that exist ONLY in excluded libraries.
- * Items that also belong to a non-excluded library are kept.
+ * Get item IDs that belong to excluded libraries.
+ * Useful when you need to filter sessions without joining items table.
  */
 export async function getExcludedItemIds(
   serverId: number,
@@ -201,26 +176,13 @@ export async function getExcludedItemIds(
     return [];
   }
 
-  // Find items that have at least one excluded library membership
-  // but NO non-excluded library membership
   const excludedItems = await db
     .select({ id: items.id })
     .from(items)
     .where(
       and(
         eq(items.serverId, serverId),
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(itemLibraries)
-            .where(
-              and(
-                eq(itemLibraries.itemId, items.id),
-                inArray(itemLibraries.libraryId, excludedLibraryIds),
-              ),
-            ),
-        ),
-        sql`NOT EXISTS (SELECT 1 FROM item_libraries WHERE item_id = ${items.id} AND ${notInArray(itemLibraries.libraryId, excludedLibraryIds)})`,
+        inArray(items.libraryId, excludedLibraryIds),
       ),
     );
 

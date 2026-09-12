@@ -18,7 +18,7 @@ import { cookies } from "next/headers";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
 import { getInternalUrl } from "../server-url";
 import { destroySession, getSession } from "../session";
-import { getExclusionSettings, getStatisticsExclusions } from "./exclusions";
+import { getStatisticsExclusions } from "./exclusions";
 import { isBetterDisplayName, normalizeGenre } from "./genres";
 import { getServer } from "./server";
 
@@ -296,10 +296,8 @@ interface UserWithWatchTime {
 
 export const getTotalWatchTimeForUsers = async ({
   userIds,
-  serverId,
 }: {
   userIds: string[] | number[];
-  serverId: string | number;
 }): Promise<UserWithWatchTime> => {
   if (userIds.length === 0) {
     return {};
@@ -307,28 +305,13 @@ export const getTotalWatchTimeForUsers = async ({
 
   const stringUserIds = userIds.map((id) => String(id));
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
-
-  const whereConditions: SQL[] = [inArray(sessions.userId, stringUserIds)];
-  if (userExclusion) {
-    whereConditions.push(userExclusion);
-  }
-  if (itemLibraryExclusion) {
-    whereConditions.push(itemLibraryExclusion);
-  }
-
-  const selectFields = {
-    userId: sessions.userId,
-    totalWatchTime: sum(sessions.playDuration),
-  };
-
-  // Always join items for consistent results with other queries
   const results = await db
-    .select(selectFields)
+    .select({
+      userId: sessions.userId,
+      totalWatchTime: sum(sessions.playDuration),
+    })
     .from(sessions)
-    .innerJoin(items, eq(sessions.itemId, items.id))
-    .where(and(...whereConditions))
+    .where(inArray(sessions.userId, stringUserIds))
     .groupBy(sessions.userId);
 
   const watchTimeMap: UserWithWatchTime = {};
@@ -516,7 +499,7 @@ export const getUserStatsSummaryForServer = async ({
   viewerUserId?: string;
 }): Promise<UserStatsSummary[]> => {
   // Get exclusion settings
-  const { userExclusion, itemLibraryExclusion } =
+  const { userExclusion, itemLibraryExclusion, requiresItemsJoin } =
     await getStatisticsExclusions(Number(serverId), viewerUserId);
 
   const whereConditions: SQL[] = [
@@ -548,9 +531,9 @@ export const getUserStatsSummaryForServer = async ({
   const needsItemTypeFilter =
     itemType && itemType !== "all" && itemType !== undefined;
 
-  // Always join items for consistent results — without the join, orphaned
-  // sessions (no matching item) inflate per-user totals, then suddenly
-  // disappear when any library exclusion is enabled.
+  // Need to join items if we have library exclusions OR item type filter
+  const needsItemJoin = needsItemTypeFilter || requiresItemsJoin;
+
   let query = db
     .select({
       userId: sessions.userId,
@@ -559,21 +542,25 @@ export const getUserStatsSummaryForServer = async ({
       sessionCount: sql<number>`COUNT(${sessions.id})`.as("sessionCount"),
     })
     .from(sessions)
-    .leftJoin(users, eq(sessions.userId, users.id))
-    .innerJoin(items, eq(sessions.itemId, items.id));
+    .leftJoin(users, eq(sessions.userId, users.id));
 
-  if (needsItemTypeFilter) {
-    if (itemType === "Series") {
-      whereConditions.push(eq(items.type, "Episode"));
-    } else {
-      whereConditions.push(eq(items.type, itemType));
+  if (needsItemJoin) {
+    query = query.innerJoin(items, eq(sessions.itemId, items.id));
+
+    if (needsItemTypeFilter) {
+      if (itemType === "Series") {
+        whereConditions.push(eq(items.type, "Episode"));
+      } else {
+        whereConditions.push(eq(items.type, itemType));
+      }
     }
-  }
 
-  whereConditions.push(isNotNull(sessions.itemId));
+    whereConditions.push(isNotNull(sessions.itemId));
 
-  if (itemLibraryExclusion) {
-    whereConditions.push(itemLibraryExclusion);
+    // Add library exclusion when joining items
+    if (itemLibraryExclusion) {
+      whereConditions.push(itemLibraryExclusion);
+    }
   }
 
   const results = await query
@@ -740,21 +727,6 @@ export const getUserGenreStats = async ({
   userId: string;
   serverId: string | number;
 }): Promise<GenreStat[]> => {
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
-
-  const whereConditions: SQL[] = [
-    eq(sessions.userId, userId),
-    eq(sessions.serverId, Number(serverId)),
-    inArray(items.type, ["Movie", "Episode", "Series"]),
-  ];
-  if (userExclusion) {
-    whereConditions.push(userExclusion);
-  }
-  if (itemLibraryExclusion) {
-    whereConditions.push(itemLibraryExclusion);
-  }
-
   const sessionItems = await db
     .select({
       playDuration: sessions.playDuration,
@@ -762,7 +734,13 @@ export const getUserGenreStats = async ({
     })
     .from(sessions)
     .innerJoin(items, eq(sessions.itemId, items.id))
-    .where(and(...whereConditions));
+    .where(
+      and(
+        eq(sessions.userId, userId),
+        eq(sessions.serverId, Number(serverId)),
+        inArray(items.type, ["Movie", "Episode", "Series"]),
+      ),
+    );
 
   const genreMap: Record<
     string,
