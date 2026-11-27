@@ -1,0 +1,125 @@
+- generic [active] [ref=f2e1]:
+  - generic [ref=f2e2]:
+    - generic [ref=f2e65]:
+      - button "Server dea78a8157ea" [ref=f2e67] [cursor=pointer]:
+        - generic [ref=f2e71]:
+          - generic [ref=f2e72]: Server
+          - generic [ref=f2e73]: dea78a8157ea
+      - generic [ref=f2e77]:
+        - generic [ref=f2e78]:
+          - generic [ref=f2e79]: Home
+          - list [ref=f2e81]:
+            - listitem [ref=f2e82]:
+              - button "Dashboard" [ref=f2e83] [cursor=pointer]
+            - listitem [ref=f2e87]:
+              - link "Library" [ref=f2e88] [cursor=pointer]:
+                - /url: /servers/1/library
+            - listitem [ref=f2e91]:
+              - link "Watchlists" [ref=f2e92] [cursor=pointer]:
+                - /url: /servers/1/watchlists
+            - listitem [ref=f2e95]:
+              - link "Wrapped" [ref=f2e96] [cursor=pointer]:
+                - /url: /servers/1/wrapped/2025
+            - listitem [ref=f2e100]:
+              - link "Me" [ref=f2e101] [cursor=pointer]:
+                - /url: /servers/1/users/5dfce33138674f7986c23aa8b540fa4e
+        - generic [ref=f2e105]:
+          - generic [ref=f2e106]: Admin
+          - list [ref=f2e108]:
+            - listitem [ref=f2e109]:
+              - link "Security" [ref=f2e110] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security
+            - listitem [ref=f2e113]:
+              - link "Activity Log" [ref=f2e114] [cursor=pointer]:
+                - /url: /servers/1/activities
+            - listitem [ref=f2e118]:
+              - link "History" [ref=f2e119] [cursor=pointer]:
+                - /url: /servers/1/history
+            - listitem [ref=f2e122]:
+              - link "Users" [ref=f2e123] [cursor=pointer]:
+                - /url: /servers/1/users
+            - listitem [ref=f2e129]:
+              - button "Settings" [ref=f2e130] [cursor=pointer]
+      - button "A admin" [ref=f2e272] [cursor=pointer]:
+        - generic [ref=f2e273]: A
+        - generic: admin
+    - main [ref=f2e8]:
+      - generic [ref=f2e9]:
+        - generic [ref=f2e10]:
+          - button "Toggle Sidebar" [ref=f2e11] [cursor=pointer]
+          - navigation "breadcrumb" [ref=f2e14]:
+            - list [ref=f2e15]:
+              - listitem [ref=f2e16]:
+                - link [ref=f2e17] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=f2e21]
+              - listitem [ref=f2e24]:
+                - link "Dashboard" [ref=f2e25] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=f2e26]
+              - listitem [ref=f2e29]:
+                - link "Security" [ref=f2e30] [cursor=pointer]:
+                  - /url: /servers/1/dashboard/security
+              - listitem [aria-hidden] [ref=f2e31]
+              - listitem [ref=f2e34]:
+                - link "Anomalies" [ref=f2e35] [cursor=pointer]:
+                  - /url: /servers/1/dashboard/security/anomalies
+        - generic [ref=f2e36]:
+          - textbox "Search..." [ref=f2e44]
+          - button "Open AI Assistant" [ref=f2e45] [cursor=pointer]
+      - generic [ref=f2e135]:
+        - generic [ref=f2e136]:
+          - heading "Security Dashboard" [level=1] [ref=f2e138]
+          - button "Sync security data" [ref=f2e139] [cursor=pointer]
+        - generic [ref=f2e140]:
+          - generic [ref=f2e141]:
+            - generic [ref=f2e142]:
+              - generic [ref=f2e143]: Countries
+              - paragraph [ref=f2e149]: "0"
+            - generic [ref=f2e150]:
+              - generic [ref=f2e151]: Cities
+              - paragraph [ref=f2e157]: "0"
+            - generic [ref=f2e158]:
+              - generic [ref=f2e159]: User Profiles
+              - paragraph [ref=f2e167]: "0"
+            - generic [ref=f2e168]:
+              - generic [ref=f2e169]: Open Anomalies
+              - paragraph [ref=f2e174]: "3"
+          - generic [ref=f2e178]:
+            - generic [ref=f2e179]: 2 activities pending geolocation
+            - button "Run Backfill" [ref=f2e183] [cursor=pointer]
+          - generic [ref=f2e184]:
+            - generic [ref=f2e185]:
+              - link "Location Map" [ref=f2e186] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security/map?severity=high&resolved=false
+              - link "Anomalies 3" [ref=f2e278] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security/anomalies?severity=high&resolved=false
+                - text: Anomalies
+                - generic [ref=f2e188]: "3"
+            - generic [ref=f2e189]:
+              - combobox [ref=f2e190] [cursor=pointer]:
+                - generic: All users
+              - button "Date range" [ref=f2e194] [cursor=pointer]
+          - generic [ref=f2e195]:
+            - generic [ref=f2e196]:
+              - combobox [ref=f2e197] [cursor=pointer]:
+                - generic: Open
+              - combobox [ref=f2e201] [cursor=pointer]:
+                - generic: High
+              - button "Clear filters" [ref=f2e205] [cursor=pointer]
+            - generic [ref=f2e280]:
+              - paragraph [ref=f2e284]: No anomalies detected
+              - button "Clear filters" [ref=f2e285] [cursor=pointer]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - generic [ref=f2e57] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=f2e58]
+    - generic [ref=f2e286]:
+      - button "Open issues overlay" [ref=f2e287]:
+        - generic [ref=f2e288]:
+          - generic [aria-hidden] [ref=f2e289]: "0"
+          - generic [ref=f2e290]: "1"
+        - generic [ref=f2e291]: Insight
+      - button "Collapse issues badge" [ref=f2e292]
+  - alert [ref=f2e62]

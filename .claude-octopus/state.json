@@ -1,0 +1,25 @@
+{
+  "version": "1.0.0",
+  "project_id": "52fb61c29bb966cf328884f135281d2d",
+  "current_workflow": null,
+  "current_phase": null,
+  "session_start": "2026-05-24T11:59:47Z",
+  "decisions": [],
+  "blockers": [],
+  "context": {
+    "discover": null,
+    "define": null,
+    "develop": null,
+    "deliver": null
+  },
+  "metrics": {
+    "phases_completed": 0,
+    "total_execution_time_minutes": 0,
+    "provider_usage": {
+      "codex": 1,
+      "gemini": 1,
+      "perplexity": 0,
+      "claude": 1
+    }
+  }
+}

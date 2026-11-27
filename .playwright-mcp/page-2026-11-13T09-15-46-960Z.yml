@@ -1,0 +1,24 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e21]:
+    - generic [ref=e22]:
+      - generic [ref=e23]: Log in to dea78a8157ea
+      - generic [ref=e24]: Log in to Streamystats by using your Jellyfin account
+    - generic [ref=e25]:
+      - generic [ref=e26]:
+        - generic [ref=e27]:
+          - text: Username
+          - textbox "Username" [ref=e28]:
+            - /placeholder: John
+          - paragraph [ref=e29]: Enter your Jellyfin username
+        - generic [ref=e30]:
+          - text: Password
+          - textbox "Password" [ref=e31]:
+            - /placeholder: "**********"
+          - paragraph [ref=e32]: Jellyfin password
+        - button "Sign In" [ref=e33] [cursor=pointer]
+      - button "Use Quick Connect" [ref=e35] [cursor=pointer]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e48] [cursor=pointer]
+  - alert [ref=e19]

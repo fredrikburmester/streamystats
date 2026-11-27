@@ -1,0 +1,30 @@
+- generic [active] [ref=f2e1]:
+  - main [ref=f2e8]:
+    - generic [ref=f2e9]:
+      - generic [ref=f2e10]:
+        - button "Toggle Sidebar" [ref=f2e11] [cursor=pointer]
+        - navigation "breadcrumb" [ref=f2e14]:
+          - list [ref=f2e15]:
+            - listitem [ref=f2e16]:
+              - link [ref=f2e17] [cursor=pointer]:
+                - /url: /servers/1/dashboard
+            - listitem [aria-hidden] [ref=f2e21]
+            - listitem [ref=f2e24]:
+              - link "Dashboard" [ref=f2e25] [cursor=pointer]:
+                - /url: /servers/1/dashboard
+            - listitem [aria-hidden] [ref=f2e26]
+            - listitem [ref=f2e29]:
+              - link "Security" [ref=f2e30] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security
+            - listitem [aria-hidden] [ref=f2e31]
+            - listitem [ref=f2e34]:
+              - link "Anomalies" [ref=f2e35] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security/anomalies
+      - generic [ref=f2e36]:
+        - textbox "Search..." [ref=f2e44]
+        - button "Open AI Assistant" [ref=f2e45] [cursor=pointer]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=f2e58] [cursor=pointer]
+  - alert [ref=f2e62]

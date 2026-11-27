@@ -1,0 +1,26 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - generic [ref=e4]:
+      - generic [ref=e5]: Set up
+      - generic [ref=e6]: Setup Streamystats by adding a Jellyfin server
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - text: Jellyfin URL
+        - textbox "Jellyfin URL" [ref=e10]:
+          - /placeholder: http://your-jellyfin-server:8096
+        - paragraph [ref=e11]: Enter the URL of your Jellyfin server
+      - generic [ref=e12]:
+        - text: Internal URL (Optional)
+        - textbox "Internal URL (Optional)" [ref=e13]:
+          - /placeholder: http://192.168.1.100:8096
+        - paragraph [ref=e14]: Optional internal URL for server-to-server communication
+      - generic [ref=e15]:
+        - text: Jellyfin API Key
+        - textbox "Jellyfin API Key" [ref=e16]:
+          - /placeholder: Your API key
+        - paragraph [ref=e17]: Get the API key from the admin dashboard in Jellyfin
+      - button "Create" [ref=e18] [cursor=pointer]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - alert [ref=e19]

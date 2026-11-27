@@ -1,0 +1,70 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - generic [ref=f1e5]:
+      - button "Server dea78a8157ea" [ref=f1e7] [cursor=pointer]:
+        - generic [ref=f1e11]:
+          - generic [ref=f1e12]: Server
+          - generic [ref=f1e13]: dea78a8157ea
+      - generic [ref=f1e17]:
+        - generic [ref=f1e18]:
+          - generic [ref=f1e19]: Home
+          - list [ref=f1e21]:
+            - listitem [ref=f1e22]:
+              - button "Dashboard" [ref=f1e23] [cursor=pointer]
+            - listitem [ref=f1e27]:
+              - link "Library" [ref=f1e28] [cursor=pointer]:
+                - /url: /servers/1/library
+            - listitem [ref=f1e31]:
+              - link "Watchlists" [ref=f1e32] [cursor=pointer]:
+                - /url: /servers/1/watchlists
+            - listitem [ref=f1e35]:
+              - link "Wrapped" [ref=f1e36] [cursor=pointer]:
+                - /url: /servers/1/wrapped/2025
+            - listitem [ref=f1e40]:
+              - link "Me" [ref=f1e41] [cursor=pointer]:
+                - /url: /servers/1/users/5dfce33138674f7986c23aa8b540fa4e
+        - generic [ref=f1e45]:
+          - generic [ref=f1e46]: Admin
+          - list [ref=f1e48]:
+            - listitem [ref=f1e49]:
+              - link "Security" [ref=f1e50] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security
+            - listitem [ref=f1e53]:
+              - link "Activity Log" [ref=f1e54] [cursor=pointer]:
+                - /url: /servers/1/activities
+            - listitem [ref=f1e58]:
+              - link "History" [ref=f1e59] [cursor=pointer]:
+                - /url: /servers/1/history
+            - listitem [ref=f1e62]:
+              - link "Users" [ref=f1e63] [cursor=pointer]:
+                - /url: /servers/1/users
+            - listitem [ref=f1e69]:
+              - button "Settings" [ref=f1e70] [cursor=pointer]
+      - button "A admin" [ref=f1e75] [cursor=pointer]:
+        - generic [ref=f1e76]: A
+        - generic: admin
+    - main [ref=f1e81]:
+      - generic [ref=f1e82]:
+        - generic [ref=f1e83]:
+          - button "Toggle Sidebar" [ref=f1e84] [cursor=pointer]
+          - navigation "breadcrumb" [ref=f1e87]:
+            - list [ref=f1e88]:
+              - listitem [ref=f1e89]:
+                - link [ref=f1e90] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=f1e94]
+              - listitem [ref=f1e97]:
+                - link "Library" [ref=f1e98] [cursor=pointer]:
+                  - /url: /servers/1/library
+              - listitem [aria-hidden] [ref=f1e99]
+              - listitem [ref=f1e102]:
+                - link "28282c0b34356dc79a1bdffc5418cf57" [ref=f1e103] [cursor=pointer]:
+                  - /url: /servers/1/library/28282c0b34356dc79a1bdffc5418cf57
+        - generic [ref=f1e104]:
+          - textbox "Search..." [ref=f1e112]
+          - button "Open AI Assistant" [ref=f1e113] [cursor=pointer]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=f1e126] [cursor=pointer]
+  - alert [ref=f1e130]

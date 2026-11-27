@@ -1,0 +1,161 @@
+- generic [active] [ref=f2e1]:
+  - generic [ref=f2e2]:
+    - generic [ref=f2e65]:
+      - button "Server dea78a8157ea" [ref=f2e67] [cursor=pointer]:
+        - generic [ref=f2e71]:
+          - generic [ref=f2e72]: Server
+          - generic [ref=f2e73]: dea78a8157ea
+      - generic [ref=f2e77]:
+        - generic [ref=f2e78]:
+          - generic [ref=f2e79]: Home
+          - list [ref=f2e81]:
+            - listitem [ref=f2e82]:
+              - button "Dashboard" [ref=f2e83] [cursor=pointer]
+            - listitem [ref=f2e87]:
+              - link "Library" [ref=f2e88] [cursor=pointer]:
+                - /url: /servers/1/library
+            - listitem [ref=f2e91]:
+              - link "Watchlists" [ref=f2e92] [cursor=pointer]:
+                - /url: /servers/1/watchlists
+            - listitem [ref=f2e95]:
+              - link "Wrapped" [ref=f2e96] [cursor=pointer]:
+                - /url: /servers/1/wrapped/2025
+            - listitem [ref=f2e100]:
+              - link "Me" [ref=f2e101] [cursor=pointer]:
+                - /url: /servers/1/users/5dfce33138674f7986c23aa8b540fa4e
+        - generic [ref=f2e105]:
+          - generic [ref=f2e106]: Admin
+          - list [ref=f2e108]:
+            - listitem [ref=f2e109]:
+              - link "Security" [ref=f2e110] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security
+            - listitem [ref=f2e113]:
+              - link "Activity Log" [ref=f2e114] [cursor=pointer]:
+                - /url: /servers/1/activities
+            - listitem [ref=f2e118]:
+              - link "History" [ref=f2e119] [cursor=pointer]:
+                - /url: /servers/1/history
+            - listitem [ref=f2e122]:
+              - link "Users" [ref=f2e123] [cursor=pointer]:
+                - /url: /servers/1/users
+            - listitem [ref=f2e129]:
+              - button "Settings" [ref=f2e130] [cursor=pointer]
+    - main [ref=f2e8]:
+      - generic [ref=f2e9]:
+        - generic [ref=f2e10]:
+          - button "Toggle Sidebar" [ref=f2e11] [cursor=pointer]
+          - navigation "breadcrumb" [ref=f2e14]:
+            - list [ref=f2e15]:
+              - listitem [ref=f2e16]:
+                - link [ref=f2e17] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=f2e21]
+              - listitem [ref=f2e24]:
+                - link "Dashboard" [ref=f2e25] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=f2e26]
+              - listitem [ref=f2e29]:
+                - link "Security" [ref=f2e30] [cursor=pointer]:
+                  - /url: /servers/1/dashboard/security
+              - listitem [aria-hidden] [ref=f2e31]
+              - listitem [ref=f2e34]:
+                - link "Anomalies" [ref=f2e35] [cursor=pointer]:
+                  - /url: /servers/1/dashboard/security/anomalies
+        - generic [ref=f2e36]:
+          - textbox "Search..." [ref=f2e44]
+          - button "Open AI Assistant" [ref=f2e45] [cursor=pointer]
+      - generic [ref=f2e135]:
+        - generic [ref=f2e136]:
+          - heading "Security Dashboard" [level=1] [ref=f2e138]
+          - button "Sync security data" [ref=f2e139] [cursor=pointer]
+        - generic [ref=f2e140]:
+          - generic [ref=f2e141]:
+            - generic [ref=f2e142]:
+              - generic [ref=f2e143]: Countries
+              - paragraph [ref=f2e149]: "0"
+            - generic [ref=f2e150]:
+              - generic [ref=f2e151]: Cities
+              - paragraph [ref=f2e157]: "0"
+            - generic [ref=f2e158]:
+              - generic [ref=f2e159]: User Profiles
+              - paragraph [ref=f2e167]: "0"
+            - generic [ref=f2e168]:
+              - generic [ref=f2e169]: Open Anomalies
+              - generic [ref=f2e173]:
+                - paragraph [ref=f2e174]: "5"
+                - generic [ref=f2e175]: 2 high
+          - generic [ref=f2e178]:
+            - generic [ref=f2e179]: 2 activities pending geolocation
+            - button "Run Backfill" [ref=f2e183] [cursor=pointer]
+          - generic [ref=f2e184]:
+            - generic [ref=f2e185]:
+              - link "Location Map" [ref=f2e186] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security/map?severity=high&resolved=false
+              - link "Anomalies 5" [ref=f2e187] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security/anomalies?severity=high&resolved=false
+                - text: Anomalies
+                - generic [ref=f2e188]: "5"
+            - generic [ref=f2e189]:
+              - combobox [ref=f2e190] [cursor=pointer]
+              - combobox [aria-hidden] [ref=f2e193]
+              - button "Date range" [ref=f2e194] [cursor=pointer]
+          - generic [ref=f2e195]:
+            - generic [ref=f2e196]:
+              - combobox [ref=f2e197] [cursor=pointer]
+              - combobox [aria-hidden] [ref=f2e200]
+              - combobox [ref=f2e201] [cursor=pointer]
+              - combobox [aria-hidden] [ref=f2e204]
+              - button "Clear filters" [ref=f2e205] [cursor=pointer]
+            - generic [ref=f2e206]:
+              - generic [ref=f2e207]:
+                - generic [ref=f2e208]:
+                  - generic [ref=f2e209]: Security Anomalies
+                  - generic [ref=f2e210]: Showing 2 of 2 anomalies
+                - button "Mark all as resolved (2)" [ref=f2e211] [cursor=pointer]
+              - table [ref=f2e214]:
+                - rowgroup [ref=f2e215]:
+                  - row [ref=f2e216]:
+                    - columnheader "Type" [ref=f2e217]
+                    - columnheader "Severity" [ref=f2e218]
+                    - columnheader "User" [ref=f2e219]
+                    - columnheader "Details" [ref=f2e220]
+                    - columnheader "Location" [ref=f2e221]
+                    - columnheader "When" [ref=f2e222]
+                    - columnheader "Status" [ref=f2e223]
+                    - columnheader [ref=f2e224]
+                - rowgroup [ref=f2e225]:
+                  - row [ref=f2e226]:
+                    - cell "Impossible Travel" [ref=f2e227]
+                    - cell "High" [ref=f2e229]
+                    - cell [ref=f2e233]:
+                      - link "alice" [ref=f2e234] [cursor=pointer]:
+                        - /url: /servers/1/users/8bb194ad407b4f4db5f8bf188ee9f308/security
+                    - cell [ref=f2e235]:
+                      - paragraph [ref=f2e236]: test high 1
+                    - cell "-" [ref=f2e237]
+                    - cell "less than a minute ago" [ref=f2e238]
+                    - cell "Open" [ref=f2e239]
+                    - cell [ref=f2e245]:
+                      - generic [ref=f2e246]:
+                        - button "View details" [ref=f2e247] [cursor=pointer]
+                        - button [ref=f2e248] [cursor=pointer]
+                  - row [ref=f2e249]:
+                    - cell "Impossible Travel" [ref=f2e250]
+                    - cell "High" [ref=f2e252]
+                    - cell [ref=f2e256]:
+                      - link "bob" [ref=f2e257] [cursor=pointer]:
+                        - /url: /servers/1/users/6fbcbcaafe1e410987313e2a32d87c7c/security
+                    - cell [ref=f2e258]:
+                      - paragraph [ref=f2e259]: test high 2
+                    - cell "-" [ref=f2e260]
+                    - cell "less than a minute ago" [ref=f2e261]
+                    - cell "Open" [ref=f2e262]
+                    - cell [ref=f2e268]:
+                      - generic [ref=f2e269]:
+                        - button "View details" [ref=f2e270] [cursor=pointer]
+                        - button [ref=f2e271] [cursor=pointer]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=f2e58] [cursor=pointer]
+  - alert [ref=f2e62]

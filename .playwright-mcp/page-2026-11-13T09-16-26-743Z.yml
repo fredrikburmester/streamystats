@@ -1,0 +1,202 @@
+- generic [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - generic [ref=f1e5]:
+      - button "Server dea78a8157ea" [ref=f1e7] [cursor=pointer]:
+        - generic [ref=f1e11]:
+          - generic [ref=f1e12]: Server
+          - generic [ref=f1e13]: dea78a8157ea
+      - generic [ref=f1e17]:
+        - generic [ref=f1e18]:
+          - generic [ref=f1e19]: Home
+          - list [ref=f1e21]:
+            - listitem [ref=f1e22]:
+              - button "Dashboard" [ref=f1e23] [cursor=pointer]
+            - listitem [ref=f1e27]:
+              - link "Library" [ref=f1e28] [cursor=pointer]:
+                - /url: /servers/1/library
+            - listitem [ref=f1e31]:
+              - link "Watchlists" [ref=f1e32] [cursor=pointer]:
+                - /url: /servers/1/watchlists
+            - listitem [ref=f1e35]:
+              - link "Wrapped" [ref=f1e36] [cursor=pointer]:
+                - /url: /servers/1/wrapped/2025
+            - listitem [ref=f1e40]:
+              - link "Me" [ref=f1e41] [cursor=pointer]:
+                - /url: /servers/1/users/5dfce33138674f7986c23aa8b540fa4e
+        - generic [ref=f1e45]:
+          - generic [ref=f1e46]: Admin
+          - list [ref=f1e48]:
+            - listitem [ref=f1e49]:
+              - link "Security" [ref=f1e50] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security
+            - listitem [ref=f1e53]:
+              - link "Activity Log" [ref=f1e54] [cursor=pointer]:
+                - /url: /servers/1/activities
+            - listitem [ref=f1e58]:
+              - link "History" [ref=f1e59] [cursor=pointer]:
+                - /url: /servers/1/history
+            - listitem [ref=f1e62]:
+              - link "Users" [ref=f1e63] [cursor=pointer]:
+                - /url: /servers/1/users
+            - listitem [ref=f1e69]:
+              - button "Settings" [ref=f1e70] [cursor=pointer]
+      - button "A admin" [ref=f1e75] [cursor=pointer]:
+        - generic [ref=f1e76]: A
+        - generic: admin
+    - main [ref=f1e81]:
+      - generic [ref=f1e82]:
+        - generic [ref=f1e83]:
+          - button "Toggle Sidebar" [ref=f1e84] [cursor=pointer]
+          - navigation "breadcrumb" [ref=f1e87]:
+            - list [ref=f1e88]:
+              - listitem [ref=f1e89]:
+                - link [ref=f1e90] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=f1e94]
+              - listitem [ref=f1e97]:
+                - link "Library" [ref=f1e98] [cursor=pointer]:
+                  - /url: /servers/1/library
+              - listitem [aria-hidden] [ref=f1e99]
+              - listitem [ref=f1e102]:
+                - link "28282c0b34356dc79a1bdffc5418cf57" [ref=f1e103] [cursor=pointer]:
+                  - /url: /servers/1/library/28282c0b34356dc79a1bdffc5418cf57
+        - generic [ref=f1e104]:
+          - textbox "Search..." [ref=f1e112]
+          - button "Open AI Assistant" [ref=f1e113] [cursor=pointer]
+      - generic [ref=f1e132]:
+        - generic [ref=f1e134]:
+          - generic [ref=f1e135]:
+            - button "Mark as Watched" [ref=f1e136] [cursor=pointer]
+            - button "Add to Watchlist" [ref=f1e137] [cursor=pointer]
+            - link "Open in Jellyfin" [ref=f1e138] [cursor=pointer]:
+              - /url: http://localhost:8096/web/index.html#!/details?id=28282c0b34356dc79a1bdffc5418cf57
+          - generic [ref=f1e139]:
+            - img "Cosmos Lab poster" [ref=f1e143]
+            - generic [ref=f1e144]:
+              - generic [ref=f1e145]:
+                - heading "Cosmos Lab" [level=1] [ref=f1e147]
+                - generic [ref=f1e148]:
+                  - generic [ref=f1e149]: "2021"
+                  - generic [ref=f1e152]: TV-PG
+              - generic [ref=f1e154]:
+                - generic [ref=f1e157]: "8.4"
+                - generic [ref=f1e158]: /10
+              - generic [ref=f1e159]:
+                - generic [ref=f1e160]: Series
+                - generic [ref=f1e161]: 0 views
+                - generic [ref=f1e162]: 0m watched
+        - generic [ref=f1e163]:
+          - generic [ref=f1e164]:
+            - generic [ref=f1e165]: About
+            - generic [ref=f1e168]:
+              - paragraph [ref=f1e169]: A small crew runs experiments aboard an orbiting laboratory.
+              - generic [ref=f1e171]:
+                - generic [ref=f1e172]: Genres
+                - generic [ref=f1e173]:
+                  - generic [ref=f1e174]: Documentary
+                  - generic [ref=f1e175]: Science
+          - generic [ref=f1e176]:
+            - generic [ref=f1e177]:
+              - generic [ref=f1e178]: Stats
+              - generic [ref=f1e184]:
+                - generic [ref=f1e185]:
+                  - generic [ref=f1e186]:
+                    - generic [ref=f1e187]: Views
+                    - generic [ref=f1e189]: "0"
+                  - generic [ref=f1e190]:
+                    - generic [ref=f1e191]: Watch time
+                    - generic [ref=f1e193]: 0m
+                  - generic [ref=f1e194]:
+                    - generic [ref=f1e195]: Avg completion
+                    - generic [ref=f1e201]: 0.0%
+                  - generic [ref=f1e202]:
+                    - generic [ref=f1e203]: Unique viewers
+                    - generic [ref=f1e210]: "0"
+                - generic [ref=f1e211]:
+                  - generic [ref=f1e212]:
+                    - generic [ref=f1e213]: Seasons
+                    - generic [ref=f1e215]: 0/2
+                  - generic [ref=f1e216]:
+                    - generic [ref=f1e217]: Episodes
+                    - generic [ref=f1e219]: 0/6
+                - generic [ref=f1e220]:
+                  - generic [ref=f1e221]:
+                    - generic [ref=f1e222]: First watched
+                    - generic [ref=f1e223]: Never
+                  - generic [ref=f1e224]:
+                    - generic [ref=f1e225]: Last watched
+                    - generic [ref=f1e226]: Never
+            - generic [ref=f1e227]:
+              - generic [ref=f1e228]: Details
+              - generic [ref=f1e233]:
+                - generic [ref=f1e234]:
+                  - generic [ref=f1e235]: Premiere
+                  - generic [ref=f1e236]: Jan 10, 2021
+                - generic [ref=f1e237]:
+                  - generic [ref=f1e238]: Subtitles
+                  - generic [ref=f1e239]: None
+                - generic [ref=f1e241]:
+                  - generic [ref=f1e242]: Path
+                  - generic [ref=f1e243]: /media/shows/Cosmos Lab (2021)
+        - generic [ref=f1e244]:
+          - generic [ref=f1e245]: Seasons & Episodes
+          - generic [ref=f1e250]:
+            - generic [ref=f1e251]:
+              - heading [level=3] [ref=f1e252]:
+                - button "Season 1 3 episodes" [expanded] [active] [ref=f1e253] [cursor=pointer]:
+                  - generic [ref=f1e254]:
+                    - generic [ref=f1e255]: Season 1
+                    - generic [ref=f1e256]: 3 episodes
+              - region "Season 1 3 episodes" [ref=f1e267]:
+                - generic [ref=f1e269]:
+                  - link "Pilot poster E1 Pilot Episode 1 of season one. 50s Jan 17, 2021" [ref=f1e270] [cursor=pointer]:
+                    - /url: /servers/1/library/e120b27cc53b22b3df017c12f8745d0b
+                    - img "Pilot poster" [ref=f1e273]
+                    - generic [ref=f1e274]:
+                      - generic [ref=f1e275]:
+                        - generic [ref=f1e276]: E1
+                        - heading "Pilot" [level=3] [ref=f1e277]
+                      - paragraph [ref=f1e278]: Episode 1 of season one.
+                      - generic [ref=f1e279]:
+                        - generic [ref=f1e280]: 50s
+                        - generic [ref=f1e285]: Jan 17, 2021
+                  - link "First Light poster E2 First Light Episode 2 of season one. 1m Jan 24, 2021" [ref=f1e289] [cursor=pointer]:
+                    - /url: /servers/1/library/d606b5156021447bda45bc05c3631c2a
+                    - img "First Light poster" [ref=f1e292]
+                    - generic [ref=f1e293]:
+                      - generic [ref=f1e294]:
+                        - generic [ref=f1e295]: E2
+                        - heading "First Light" [level=3] [ref=f1e296]
+                      - paragraph [ref=f1e297]: Episode 2 of season one.
+                      - generic [ref=f1e298]:
+                        - generic [ref=f1e299]: 1m
+                        - generic [ref=f1e304]: Jan 24, 2021
+                  - link "Zero G poster E3 Zero G Episode 3 of season one. 1m 10s Jan 31, 2021" [ref=f1e308] [cursor=pointer]:
+                    - /url: /servers/1/library/d1d6fa1fae776dad2db6e67805281efd
+                    - img "Zero G poster" [ref=f1e311]
+                    - generic [ref=f1e312]:
+                      - generic [ref=f1e313]:
+                        - generic [ref=f1e314]: E3
+                        - heading "Zero G" [level=3] [ref=f1e315]
+                      - paragraph [ref=f1e316]: Episode 3 of season one.
+                      - generic [ref=f1e317]:
+                        - generic [ref=f1e318]: 1m 10s
+                        - generic [ref=f1e323]: Jan 31, 2021
+            - heading [level=3] [ref=f1e260]:
+              - button "Season 2 2 episodes" [ref=f1e261] [cursor=pointer]:
+                - generic [ref=f1e262]:
+                  - generic [ref=f1e263]: Season 2
+                  - generic [ref=f1e264]: 2 episodes
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - generic [ref=f1e125] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=f1e126]
+    - generic [ref=f1e327]:
+      - button "Open issues overlay" [ref=f1e328]:
+        - generic [ref=f1e329]:
+          - generic [aria-hidden] [ref=f1e330]: "0"
+          - generic [ref=f1e331]: "1"
+        - generic [ref=f1e332]: Insight
+      - button "Collapse issues badge" [ref=f1e333]
+  - alert [ref=f1e130]

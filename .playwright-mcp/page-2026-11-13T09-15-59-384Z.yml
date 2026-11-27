@@ -1,0 +1,176 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e52]:
+    - generic [ref=e55]:
+      - button "Server dea78a8157ea" [ref=e57] [cursor=pointer]:
+        - generic [ref=e61]:
+          - generic [ref=e62]: Server
+          - generic [ref=e63]: dea78a8157ea
+      - generic [ref=e67]:
+        - generic [ref=e68]:
+          - generic [ref=e69]: Home
+          - list [ref=e71]:
+            - listitem [ref=e72]:
+              - button "Dashboard" [ref=e73] [cursor=pointer]
+            - listitem [ref=e77]:
+              - link "Library" [ref=e78] [cursor=pointer]:
+                - /url: /servers/1/library
+            - listitem [ref=e81]:
+              - link "Watchlists" [ref=e82] [cursor=pointer]:
+                - /url: /servers/1/watchlists
+            - listitem [ref=e85]:
+              - link "Wrapped" [ref=e86] [cursor=pointer]:
+                - /url: /servers/1/wrapped/2025
+            - listitem [ref=e90]:
+              - link "Me" [ref=e91] [cursor=pointer]:
+                - /url: /servers/1/users/5dfce33138674f7986c23aa8b540fa4e
+        - generic [ref=e95]:
+          - generic [ref=e96]: Admin
+          - list [ref=e98]:
+            - listitem [ref=e99]:
+              - link "Security" [ref=e100] [cursor=pointer]:
+                - /url: /servers/1/dashboard/security
+            - listitem [ref=e103]:
+              - link "Activity Log" [ref=e104] [cursor=pointer]:
+                - /url: /servers/1/activities
+            - listitem [ref=e108]:
+              - link "History" [ref=e109] [cursor=pointer]:
+                - /url: /servers/1/history
+            - listitem [ref=e112]:
+              - link "Users" [ref=e113] [cursor=pointer]:
+                - /url: /servers/1/users
+            - listitem [ref=e119]:
+              - button "Settings" [ref=e120] [cursor=pointer]
+      - button "A admin" [ref=e125] [cursor=pointer]:
+        - generic [ref=e126]: A
+        - generic: admin
+    - main [ref=e131]:
+      - generic [ref=e132]:
+        - generic [ref=e133]:
+          - button "Toggle Sidebar" [ref=e134] [cursor=pointer]
+          - navigation "breadcrumb" [ref=e137]:
+            - list [ref=e138]:
+              - listitem [ref=e139]:
+                - link [ref=e140] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+              - listitem [aria-hidden] [ref=e144]
+              - listitem [ref=e147]:
+                - link "Dashboard" [ref=e148] [cursor=pointer]:
+                  - /url: /servers/1/dashboard
+        - generic [ref=e149]:
+          - textbox "Search..." [ref=e157]
+          - button "Open AI Assistant" [ref=e158] [cursor=pointer]
+      - generic [ref=e159]:
+        - generic [ref=e345]:
+          - generic [ref=e346]:
+            - generic [ref=e347]: Active Sessions
+            - generic [ref=e352]: Currently playing content on your server
+          - paragraph [ref=e354]: No active sessions at the moment
+        - heading "Home" [level=1] [ref=e182]
+        - generic [ref=e183]:
+          - generic [ref=e187]:
+            - generic [ref=e188]:
+              - heading "Recently Added Movies New" [level=2] [ref=e189]:
+                - generic [ref=e193]: Recently Added Movies
+                - generic [ref=e194]: New
+              - paragraph [ref=e195]: Latest movies added to your library
+            - generic [ref=e203]:
+              - generic [ref=e206]:
+                - link [ref=e207] [cursor=pointer]:
+                  - /url: /servers/1/library/5b6bb8fdae0db9808e4491b967198099
+                  - generic [ref=e208]:
+                    - img "Elephants Dream poster" [ref=e214]
+                    - generic [ref=e215]: New
+                - button [ref=e220] [cursor=pointer]
+                - link "Elephants Dream 2006 • 1m" [ref=e221] [cursor=pointer]:
+                  - /url: /servers/1/library/5b6bb8fdae0db9808e4491b967198099
+                  - generic [ref=e222]:
+                    - heading "Elephants Dream" [level=3] [ref=e223]
+                    - paragraph [ref=e224]:
+                      - text: "2006"
+                      - generic [ref=e225]: •
+                      - text: 1m
+              - generic [ref=e228]:
+                - link [ref=e229] [cursor=pointer]:
+                  - /url: /servers/1/library/b1667e21805d958d5caa0017ab47aeac
+                  - generic [ref=e230]:
+                    - img "Tears of Steel poster" [ref=e236]
+                    - generic [ref=e237]: New
+                - button [ref=e242] [cursor=pointer]
+                - link "Tears of Steel 2012 • 1m" [ref=e243] [cursor=pointer]:
+                  - /url: /servers/1/library/b1667e21805d958d5caa0017ab47aeac
+                  - generic [ref=e244]:
+                    - heading "Tears of Steel" [level=3] [ref=e245]
+                    - paragraph [ref=e246]:
+                      - text: "2012"
+                      - generic [ref=e247]: •
+                      - text: 1m
+              - generic [ref=e250]:
+                - link [ref=e251] [cursor=pointer]:
+                  - /url: /servers/1/library/1b95d2c93188ef954c00882ee55637b5
+                  - generic [ref=e252]:
+                    - img "Sintel poster" [ref=e258]
+                    - generic [ref=e259]: New
+                - button [ref=e264] [cursor=pointer]
+                - link "Sintel 2010 • 1m" [ref=e265] [cursor=pointer]:
+                  - /url: /servers/1/library/1b95d2c93188ef954c00882ee55637b5
+                  - generic [ref=e266]:
+                    - heading "Sintel" [level=3] [ref=e267]
+                    - paragraph [ref=e268]:
+                      - text: "2010"
+                      - generic [ref=e269]: •
+                      - text: 1m
+              - generic [ref=e272]:
+                - link [ref=e273] [cursor=pointer]:
+                  - /url: /servers/1/library/4216013f95730304f9d9979a8c67a36f
+                  - generic [ref=e274]:
+                    - img "Big Buck Bunny poster" [ref=e280]
+                    - generic [ref=e281]: New
+                - button [ref=e286] [cursor=pointer]
+                - link "Big Buck Bunny 2008 • 1m" [ref=e287] [cursor=pointer]:
+                  - /url: /servers/1/library/4216013f95730304f9d9979a8c67a36f
+                  - generic [ref=e288]:
+                    - heading "Big Buck Bunny" [level=3] [ref=e289]
+                    - paragraph [ref=e290]:
+                      - text: "2008"
+                      - generic [ref=e291]: •
+                      - text: 1m
+          - generic [ref=e293]:
+            - generic [ref=e294]:
+              - generic [ref=e295]:
+                - heading "Most Watched Movies" [level=2] [ref=e296]
+                - paragraph [ref=e297]: No movies watched yet.
+              - generic [ref=e298]:
+                - heading "Most Watched Series" [level=2] [ref=e299]
+                - paragraph [ref=e300]: No series watched yet.
+              - generic [ref=e301]:
+                - heading "Most Watched Episodes" [level=2] [ref=e302]
+                - paragraph [ref=e303]: No episodes watched yet.
+            - button "Display Options" [ref=e305] [cursor=pointer]
+          - generic [ref=e306]:
+            - generic [ref=e307]:
+              - generic [ref=e308]:
+                - generic [ref=e309]: User Leaderboard
+                - button "Filter" [ref=e310] [cursor=pointer]
+              - paragraph [ref=e318]: Showing the top 0 users with the most watch time
+            - table [ref=e321]:
+              - rowgroup [ref=e322]:
+                - row [ref=e323]:
+                  - columnheader "Rank" [ref=e324]
+                  - columnheader "User" [ref=e325]
+                  - columnheader "Watch Time" [ref=e326]
+              - rowgroup [ref=e327]:
+                - row [ref=e328]:
+                  - cell "No watch data available" [ref=e329]
+  - generic:
+    - code: unknown
+  - region "Notifications alt+T"
+  - generic [ref=e47] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=e48]
+    - generic [ref=e355]:
+      - button "Open issues overlay" [ref=e356]:
+        - generic [ref=e357]:
+          - generic [aria-hidden] [ref=e358]: "0"
+          - generic [ref=e359]: "1"
+        - generic [ref=e360]: Insight
+      - button "Collapse issues badge" [ref=e361]
+  - alert [ref=e19]
