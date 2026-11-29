@@ -20,20 +20,20 @@
   "license": "MIT",
   "dependencies": {
     "@streamystats/database": "workspace:*",
-    "axios": "^1.20.0",
+    "axios": "^1.21.1",
     "bottleneck": "^2.19.5",
-    "drizzle-orm": "0.45.2",
+    "drizzle-orm": "0.45.4",
     "geoip-lite": "^2.0.3",
-    "hono": "^4.13.7",
-    "openai": "^7.15.0",
-    "p-map": "^7.0.7",
+    "hono": "^4.13.22",
+    "openai": "^7.65.0",
+    "p-map": "^7.1.1",
     "p-retry": "^8.0.1",
-    "pg-boss": "^12.31.0",
+    "pg-boss": "^12.40.0",
     "postgres": "^3.4.9"
   },
   "devDependencies": {
     "@types/geoip-lite": "^1.4.4",
-    "bun-types": "^1.4.2",
+    "bun-types": "^1.4.5",
     "typescript": "^5.9.3"
   }
 }

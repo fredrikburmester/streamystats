@@ -27,13 +27,13 @@
   "license": "MIT",
   "dependencies": {
     "dotenv": "^17.4.2",
-    "drizzle-orm": "0.45.2",
+    "drizzle-orm": "0.45.4",
     "postgres": "^3.4.9"
   },
   "devDependencies": {
     "@types/node": "^25.9.6",
-    "drizzle-kit": "0.31.10",
-    "tsx": "^4.23.13",
+    "drizzle-kit": "0.31.11",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   },
   "exports": {

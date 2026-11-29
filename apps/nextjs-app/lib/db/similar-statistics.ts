@@ -610,7 +610,7 @@ export const getSimilarItemsForItem = async (
       columns: itemCardWithEmbeddingColumns,
     });
 
-    if (!targetItem || !targetItem.embedding) {
+    if (!targetItem?.embedding) {
       debugLog(`❌ Target item not found or missing embedding: ${itemId}`);
       return [];
     }
