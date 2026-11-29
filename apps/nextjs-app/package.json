@@ -44,7 +44,7 @@
     "@radix-ui/react-use-controllable-state": "^1.2.6",
     "@streamystats/database": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
-    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-table": "^9.3.1",
     "@xyflow/react": "^12.11.6",
     "ai": "^5.0.257",
     "blurhash": "^2.0.5",
