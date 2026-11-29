@@ -552,7 +552,7 @@ export const getSimilarSeriesForItem = async (
       columns: itemCardWithEmbeddingColumns,
     });
 
-    if (!targetSeries || !targetSeries.embedding) {
+    if (!targetSeries?.embedding) {
       debugLog(`❌ Target series not found or missing embedding: ${itemId}`);
       return [];
     }
