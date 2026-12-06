@@ -20,15 +20,15 @@
   "license": "MIT",
   "dependencies": {
     "@streamystats/database": "workspace:*",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bottleneck": "^2.19.5",
     "drizzle-orm": "0.45.4",
     "geoip-lite": "^2.0.3",
-    "hono": "^4.13.22",
-    "openai": "^7.65.0",
+    "hono": "^4.13.23",
+    "openai": "^7.68.0",
     "p-map": "^7.1.1",
     "p-retry": "^8.0.1",
-    "pg-boss": "^12.40.0",
+    "pg-boss": "^12.40.1",
     "postgres": "^3.4.9"
   },
   "devDependencies": {
