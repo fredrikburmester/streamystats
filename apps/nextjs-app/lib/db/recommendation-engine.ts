@@ -22,52 +22,18 @@ import {
   notInArray,
   sql,
 } from "drizzle-orm";
+import { getBecauseYouWatched } from "./because-you-watched";
 import { getStatisticsExclusions } from "./exclusions";
-
-const recommendationItemCardSelect = {
-  id: items.id,
-  name: items.name,
-  type: items.type,
-  productionYear: items.productionYear,
-  runtimeTicks: items.runtimeTicks,
-  genres: items.genres,
-  communityRating: items.communityRating,
-  primaryImageTag: items.primaryImageTag,
-  primaryImageThumbTag: items.primaryImageThumbTag,
-  primaryImageLogoTag: items.primaryImageLogoTag,
-  backdropImageTags: items.backdropImageTags,
-  seriesId: items.seriesId,
-  seriesPrimaryImageTag: items.seriesPrimaryImageTag,
-  parentBackdropItemId: items.parentBackdropItemId,
-  parentBackdropImageTags: items.parentBackdropImageTags,
-  parentThumbItemId: items.parentThumbItemId,
-  parentThumbImageTag: items.parentThumbImageTag,
-} as const;
-
-export interface RecommendationCardItem {
-  id: string;
-  name: string;
-  type: string | null;
-  productionYear: number | null;
-  runtimeTicks: number | null;
-  genres: string[] | null;
-  communityRating: number | null;
-  primaryImageTag: string | null;
-  primaryImageThumbTag: string | null;
-  primaryImageLogoTag: string | null;
-  backdropImageTags: string[] | null;
-  seriesId: string | null;
-  seriesPrimaryImageTag: string | null;
-  parentBackdropItemId: string | null;
-  parentBackdropImageTags: string[] | null;
-  parentThumbItemId: string | null;
-  parentThumbImageTag: string | null;
-}
+import {
+  type RecommendationCardItem,
+  recommendationItemCardSelect,
+} from "./recommendation-card";
 
 export interface RecommendationResult {
   item: RecommendationCardItem;
   similarity: number;
-  basedOn: RecommendationCardItem[]; // Always [] for profile-based, kept for API compat
+  /** Watched titles closest to the item: the "because you watched" explanation. */
+  basedOn: RecommendationCardItem[];
 }
 
 /** Boost factor for items added in the last 14 days */
@@ -116,6 +82,7 @@ async function getStoredProfileVector({
  * single watched item is enough to recommend something.
  *
  * @param targetType - "Movie" or "Series" — filters which items to recommend
+ * @param includeBasedOn - fill `basedOn` with the watched titles behind each item
  */
 export async function getProfileRecommendations({
   serverId,
@@ -125,6 +92,7 @@ export async function getProfileRecommendations({
   offset = 0,
   viewerUserId,
   timeWindow,
+  includeBasedOn = true,
 }: {
   serverId: number;
   userId: string;
@@ -133,6 +101,7 @@ export async function getProfileRecommendations({
   offset?: number;
   viewerUserId?: string | null;
   timeWindow?: TasteProfileWindow;
+  includeBasedOn?: boolean;
 }): Promise<RecommendationResult[]> {
   // ── 1. Resolve the user profile ──────────────────────────────────────────
   const profileVector =
@@ -258,10 +227,28 @@ export async function getProfileRecommendations({
     .limit(limit)
     .offset(offset);
 
+  const basedOnByItem =
+    includeBasedOn && candidates.length > 0
+      ? await getBecauseYouWatched({
+          serverId,
+          userId,
+          itemIds: candidates.map((row) => row.item.id),
+          timeWindow,
+          libraryExclusion: itemLibraryExclusion,
+        }).catch((error: unknown) => {
+          // The explanation is extra; the recommendations are still worth returning without it.
+          console.error(
+            `[recommendations] userId=${userId} action=basedOnFailed`,
+            error,
+          );
+          return new Map<string, RecommendationCardItem[]>();
+        })
+      : new Map<string, RecommendationCardItem[]>();
+
   // ── 4. Map to result shape ────────────────────────────────────────────────
   return candidates.map((row) => ({
     item: row.item,
     similarity: Number(row.similarity),
-    basedOn: [], // Profile-based — no individual attribution
+    basedOn: basedOnByItem.get(row.item.id) ?? [],
   }));
 }

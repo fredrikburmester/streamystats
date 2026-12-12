@@ -12,9 +12,9 @@ import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 
 import { getItemEmbeddingComparison } from "./embedding-comparison";
+import type { RecommendationCardItem } from "./recommendation-card";
 import {
   getProfileRecommendations,
-  type RecommendationCardItem,
   type RecommendationResult,
 } from "./recommendation-engine";
 import { getMe } from "./users";
@@ -87,6 +87,7 @@ export async function getSimilarStatistics({
   type = "all",
   viewerUserId,
   timeWindow,
+  includeBasedOn = true,
 }: {
   serverId: string | number;
   userId?: string;
@@ -95,6 +96,7 @@ export async function getSimilarStatistics({
   type?: "Movie" | "Series" | "all";
   viewerUserId?: string | null;
   timeWindow?: TasteProfileWindow;
+  includeBasedOn?: boolean;
 }): Promise<RecommendationItem[]> {
   const serverIdNum = Number(serverId);
 
@@ -117,6 +119,7 @@ export async function getSimilarStatistics({
       offset,
       viewerUserId,
       timeWindow,
+      includeBasedOn,
     });
   } catch (error) {
     console.error("Error getting movie recommendations:", error);

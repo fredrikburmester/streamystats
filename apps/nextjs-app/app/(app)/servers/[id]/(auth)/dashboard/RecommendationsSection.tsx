@@ -284,8 +284,7 @@ export function RecommendationsSection({
                                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                   <Link2 className="h-2.5 w-2.5" />
                                   <span className="font-medium text-[10px]">
-                                    Based on{" "}
-                                    {basedOn.length === 1 ? "this" : "these"}:
+                                    Because you watched
                                   </span>
                                 </div>
                                 <div className="flex gap-1.5 overflow-x-auto pb-0.5">

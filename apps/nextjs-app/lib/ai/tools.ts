@@ -862,8 +862,18 @@ export function createChatTools(
         }
 
         const [currentUserRecs, otherUserRecs] = await Promise.all([
-          getSimilarStatistics({ serverId, userId, limit: 50 }),
-          getSimilarStatistics({ serverId, userId: otherUser.id, limit: 50 }),
+          getSimilarStatistics({
+            serverId,
+            userId,
+            limit: 50,
+            includeBasedOn: false,
+          }),
+          getSimilarStatistics({
+            serverId,
+            userId: otherUser.id,
+            limit: 50,
+            includeBasedOn: false,
+          }),
         ]);
 
         const currentUserRecIds = new Set(

@@ -12,10 +12,8 @@ import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 
 import { getItemEmbeddingComparison } from "./embedding-comparison";
-import type {
-  RecommendationCardItem,
-  RecommendationResult,
-} from "./recommendation-engine";
+import type { RecommendationCardItem } from "./recommendation-card";
+import type { RecommendationResult } from "./recommendation-engine";
 import { getMe } from "./users";
 
 export type SeriesRecommendationItem = RecommendationResult;
