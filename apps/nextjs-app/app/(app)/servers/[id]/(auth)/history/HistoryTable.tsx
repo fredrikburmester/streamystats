@@ -3,14 +3,19 @@
 import {
   type ColumnDef,
   type ColumnFiltersState,
+  type ColumnVisibilityState,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
-  type VisibilityState,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowUpDown, ChevronDown, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -42,9 +47,25 @@ import {
 import { usePersistantState } from "@/hooks/usePersistantState";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import type { HistoryItem, HistoryResponse } from "@/lib/db/history";
+import { autoFilterFns, autoSortFns } from "@/lib/table-features";
 import type { ServerPublic } from "@/lib/types";
 import { formatDuration } from "@/lib/utils";
 import { HistoryFilters } from "./HistoryFilters";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  filterFns: autoFilterFns,
+  sortFns: autoSortFns,
+});
 
 export interface HistoryTableProps {
   data: HistoryResponse;
@@ -108,7 +129,7 @@ export function HistoryTable({
     }
   };
 
-  const columns: ColumnDef<HistoryItem>[] = [
+  const columns: ColumnDef<typeof features, HistoryItem>[] = [
     {
       accessorFn: (row) => row.item?.name || row.session.itemName || "",
       id: "item_name",
@@ -320,7 +341,7 @@ export function HistoryTable({
     [],
   );
   const [columnVisibility, setColumnVisibility, _isLoadingVisibility] =
-    usePersistantState<VisibilityState>(
+    usePersistantState<ColumnVisibilityState>(
       `history-column-visibility-${server.id}`,
       {
         user_name: !hideUserColumn,
@@ -342,14 +363,11 @@ export function HistoryTable({
     }));
   }, [hideUserColumn, setColumnVisibility]);
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: data.data || [],
     columns,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     state: {
       sorting,

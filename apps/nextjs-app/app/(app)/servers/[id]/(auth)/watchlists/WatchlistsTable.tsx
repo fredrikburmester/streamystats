@@ -2,13 +2,17 @@
 
 import {
   type ColumnDef,
+  type ColumnVisibilityState,
+  columnVisibilityFeature,
+  createPaginatedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
-  type VisibilityState,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import {
   ArrowUpDown,
@@ -75,6 +79,19 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { usePersistantState } from "@/hooks/usePersistantState";
 import type { WatchlistWithItemCount } from "@/lib/db/watchlists";
+import { autoSortFns } from "@/lib/table-features";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortFns: autoSortFns,
+});
 
 interface WatchlistRowActionsProps {
   watchlist: WatchlistWithItemCount;
@@ -325,7 +342,7 @@ export function WatchlistsTable({
 }: WatchlistsTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([]);
 
-  const columns: ColumnDef<WatchlistWithItemCount>[] = [
+  const columns: ColumnDef<typeof features, WatchlistWithItemCount>[] = [
     {
       accessorKey: "name",
       header: ({ column }) => {
@@ -497,21 +514,19 @@ export function WatchlistsTable({
   ];
 
   const [columnVisibility, setColumnVisibility] =
-    usePersistantState<VisibilityState>(
+    usePersistantState<ColumnVisibilityState>(
       `watchlists-column-visibility-${serverId}`,
       {},
     );
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: watchlists,
     columns,
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     state: { sorting, columnVisibility },
-    initialState: { pagination: { pageSize: 20 } },
+    initialState: { pagination: { pageIndex: 0, pageSize: 20 } },
   });
 
   if (watchlists.length === 0) {
@@ -628,8 +643,8 @@ export function WatchlistsTable({
       <div className="flex items-center justify-between space-x-2 py-4">
         <div>
           {(() => {
-            const { pageIndex, pageSize } = table.getState().pagination;
-            const total = table.getPrePaginationRowModel().rows.length;
+            const { pageIndex, pageSize } = table.state.pagination;
+            const total = table.getPrePaginatedRowModel().rows.length;
             if (total === 0) return null;
             const from = pageIndex * pageSize + 1;
             const to = Math.min((pageIndex + 1) * pageSize, total);
@@ -644,7 +659,7 @@ export function WatchlistsTable({
           <Button
             variant="outline"
             size="sm"
-            onClick={table.previousPage}
+            onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
             Previous
@@ -652,7 +667,7 @@ export function WatchlistsTable({
           <Button
             variant="outline"
             size="sm"
-            onClick={table.nextPage}
+            onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
             Next

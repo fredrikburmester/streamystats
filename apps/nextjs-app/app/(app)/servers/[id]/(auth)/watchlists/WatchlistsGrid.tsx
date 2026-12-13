@@ -4,14 +4,19 @@ import type { Item } from "@streamystats/database";
 import {
   type ColumnDef,
   type ColumnFiltersState,
+  type ColumnVisibilityState,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
-  type VisibilityState,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowUpDown, ChevronDown, Globe, Lock } from "lucide-react";
 import Link from "next/link";
@@ -40,6 +45,22 @@ import {
 import { usePersistantState } from "@/hooks/usePersistantState";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import type { WatchlistWithItemCount } from "@/lib/db/watchlists";
+import { autoFilterFns, autoSortFns } from "@/lib/table-features";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  filterFns: autoFilterFns,
+  sortFns: autoSortFns,
+});
 
 interface WatchlistWithPreviews extends WatchlistWithItemCount {
   previewItems: Item[];
@@ -96,7 +117,7 @@ export function WatchlistsTable({
     }
   };
 
-  const columns: ColumnDef<WatchlistWithPreviews>[] = [
+  const columns: ColumnDef<typeof features, WatchlistWithPreviews>[] = [
     {
       accessorKey: "name",
       header: () => {
@@ -243,7 +264,7 @@ export function WatchlistsTable({
     [],
   );
   const [columnVisibility, setColumnVisibility] =
-    usePersistantState<VisibilityState>(
+    usePersistantState<ColumnVisibilityState>(
       `watchlists-column-visibility-${serverId}`,
       {},
     );
@@ -305,14 +326,11 @@ export function WatchlistsTable({
   const endIndex = startIndex + pageSize;
   const paginatedData = sortedData.slice(startIndex, endIndex);
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: paginatedData,
     columns,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     state: {
       sorting,

@@ -3,14 +3,19 @@
 import {
   type ColumnDef,
   type ColumnFiltersState,
+  type ColumnVisibilityState,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
-  type VisibilityState,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowUpDown, ChevronDown } from "lucide-react";
 import { useRouter } from "nextjs-toploader/app";
@@ -34,8 +39,24 @@ import {
 } from "@/components/ui/table";
 import { usePersistantState } from "@/hooks/usePersistantState";
 import type { UserWithStats } from "@/lib/db/users";
+import { autoFilterFns, autoSortFns } from "@/lib/table-features";
 import type { ServerPublic } from "@/lib/types";
 import { formatDuration } from "@/lib/utils";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  filterFns: autoFilterFns,
+  sortFns: autoSortFns,
+});
 
 export interface UserTableProps {
   data: UserWithStats[];
@@ -47,7 +68,7 @@ export const UserTable: React.FC<UserTableProps> = ({
   server,
 }: UserTableProps) => {
   const router = useRouter();
-  const columns: ColumnDef<UserWithStats>[] = [
+  const columns: ColumnDef<typeof features, UserWithStats>[] = [
     {
       id: "avatar",
       header: () => <div className="text-left">Avatar</div>,
@@ -190,21 +211,18 @@ export const UserTable: React.FC<UserTableProps> = ({
     [],
   );
   const [columnVisibility, setColumnVisibility, _isLoadingVisibility] =
-    usePersistantState<VisibilityState>(
+    usePersistantState<ColumnVisibilityState>(
       `users-column-visibility-${server.id}`,
       {},
     );
   const [rowSelection, setRowSelection] = React.useState({});
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
     state: {

@@ -4,13 +4,18 @@ import type { Activity, User } from "@streamystats/database/schema";
 import {
   type ColumnDef,
   type ColumnFiltersState,
+  type ColumnVisibilityState,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
-  type VisibilityState,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowUpDown, ChevronDown } from "lucide-react";
 import Link from "next/link";
@@ -37,8 +42,22 @@ import {
 } from "@/components/ui/table";
 import { usePersistantState } from "@/hooks/usePersistantState";
 import { useQueryParams } from "@/hooks/useQueryParams";
+import { autoFilterFns } from "@/lib/table-features";
 import type { ServerPublic } from "@/lib/types";
 import { ActivityFilters } from "./ActivityFilters";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  filterFns: autoFilterFns,
+});
 
 interface PaginatedActivities {
   data: Activity[];
@@ -80,7 +99,7 @@ export function ActivityLogTable({
     [],
   );
   const [columnVisibility, setColumnVisibility, _isLoadingVisibility] =
-    usePersistantState<VisibilityState>(
+    usePersistantState<ColumnVisibilityState>(
       `activities-column-visibility-${server.id}`,
       {},
     );
@@ -115,7 +134,7 @@ export function ActivityLogTable({
     }
   };
 
-  const columns: ColumnDef<Activity>[] = [
+  const columns: ColumnDef<typeof features, Activity>[] = [
     {
       accessorKey: "name",
       header: () => {
@@ -198,13 +217,11 @@ export function ActivityLogTable({
     },
   ];
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: data?.data || [],
     columns,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     state: {
       sorting,

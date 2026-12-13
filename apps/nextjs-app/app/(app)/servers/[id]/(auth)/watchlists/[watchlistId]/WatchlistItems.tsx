@@ -2,10 +2,12 @@
 
 import {
   type ColumnDef,
+  type ColumnVisibilityState,
+  columnVisibilityFeature,
   flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type VisibilityState,
+  rowSelectionFeature,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronDown, Film, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -45,6 +47,13 @@ import type {
   WatchlistWithItemsLite,
 } from "@/lib/db/watchlists";
 import type { ServerPublic } from "@/lib/types";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnVisibilityFeature,
+  rowSelectionFeature,
+});
 
 function getItemIdsInCustomOrder(items: WatchlistItemWithListItem[]): string[] {
   return [...items]
@@ -312,112 +321,115 @@ export function WatchlistItems({
     [router, watchlist.id],
   );
 
-  const columns = React.useMemo<ColumnDef<WatchlistItemWithListItem>[]>(() => {
-    const baseColumns: ColumnDef<WatchlistItemWithListItem>[] = [
-      {
-        accessorFn: (row) => row.item?.name || "",
-        id: "item_name",
-        header: "Item",
-        cell: ({ row }) => {
-          const watchlistItem = row.original;
-          const item = watchlistItem.item;
-          const href = `/servers/${serverIdParam}/library/${item.id}`;
-          const isEpisode = item.type === "Episode";
-          const posterWidth = isEpisode ? 160 : 150;
-          const posterHeight = isEpisode ? 90 : 225;
-          const preferredImageType = isEpisode ? "Thumb" : "Primary";
-          return (
-            <Link
-              href={href}
-              className="flex flex-row items-center gap-4 cursor-pointer group"
-            >
-              <div className="shrink-0 rounded overflow-hidden">
-                <Poster
-                  item={item}
-                  server={server}
-                  size="default"
-                  width={posterWidth}
-                  height={posterHeight}
-                  preferredImageType={preferredImageType}
-                />
-              </div>
-              <div className="flex flex-col">
-                <div className="capitalize font-medium transition-colors duration-200 group-hover:text-primary">
-                  {item.name}
-                </div>
-                {item.seriesName && (
-                  <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80">
-                    {item.seriesName}
-                    {item.parentIndexNumber &&
-                      item.indexNumber &&
-                      ` • S${item.parentIndexNumber}E${item.indexNumber}`}
-                  </div>
-                )}
-              </div>
-            </Link>
-          );
-        },
-      },
-      {
-        accessorKey: "item.type",
-        id: "item_type",
-        header: () => <div className="text-left">Type</div>,
-        cell: ({ row }) => {
-          const type = row.original.item.type;
-          return (
-            <Badge variant="outline" className="text-xs">
-              {type}
-            </Badge>
-          );
-        },
-      },
-      {
-        accessorKey: "item.productionYear",
-        id: "item_year",
-        header: "Year",
-        cell: ({ row }) => {
-          const year = row.original.item.productionYear;
-          return <div className="font-medium">{year || "-"}</div>;
-        },
-      },
-      {
-        accessorKey: "item.communityRating",
-        id: "item_rating",
-        header: () => <div className="text-left">Rating</div>,
-        cell: ({ row }) => {
-          const rating = row.original.item.communityRating;
-          if (!rating) return <div className="text-muted-foreground">-</div>;
-          return (
-            <div className="flex items-center gap-1">
-              <svg
-                className="w-3 h-3 text-yellow-500"
-                fill="currentColor"
-                viewBox="0 0 20 20"
-                aria-label="Rating"
-                role="img"
+  const columns = React.useMemo<
+    ColumnDef<typeof features, WatchlistItemWithListItem>[]
+  >(() => {
+    const baseColumns: ColumnDef<typeof features, WatchlistItemWithListItem>[] =
+      [
+        {
+          accessorFn: (row) => row.item?.name || "",
+          id: "item_name",
+          header: "Item",
+          cell: ({ row }) => {
+            const watchlistItem = row.original;
+            const item = watchlistItem.item;
+            const href = `/servers/${serverIdParam}/library/${item.id}`;
+            const isEpisode = item.type === "Episode";
+            const posterWidth = isEpisode ? 160 : 150;
+            const posterHeight = isEpisode ? 90 : 225;
+            const preferredImageType = isEpisode ? "Thumb" : "Primary";
+            return (
+              <Link
+                href={href}
+                className="flex flex-row items-center gap-4 cursor-pointer group"
               >
-                <path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z" />
-              </svg>
-              <span className="font-medium">{rating.toFixed(1)}</span>
-            </div>
-          );
+                <div className="shrink-0 rounded overflow-hidden">
+                  <Poster
+                    item={item}
+                    server={server}
+                    size="default"
+                    width={posterWidth}
+                    height={posterHeight}
+                    preferredImageType={preferredImageType}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <div className="capitalize font-medium transition-colors duration-200 group-hover:text-primary">
+                    {item.name}
+                  </div>
+                  {item.seriesName && (
+                    <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80">
+                      {item.seriesName}
+                      {item.parentIndexNumber &&
+                        item.indexNumber &&
+                        ` • S${item.parentIndexNumber}E${item.indexNumber}`}
+                    </div>
+                  )}
+                </div>
+              </Link>
+            );
+          },
         },
-      },
-      {
-        accessorKey: "addedAt",
-        id: "addedAt",
-        header: "Date Added",
-        cell: ({ row }) => {
-          return (
-            <FormattedDate
-              date={row.original.addedAt}
-              format="datetime"
-              fallback="No Date"
-            />
-          );
+        {
+          accessorKey: "item.type",
+          id: "item_type",
+          header: () => <div className="text-left">Type</div>,
+          cell: ({ row }) => {
+            const type = row.original.item.type;
+            return (
+              <Badge variant="outline" className="text-xs">
+                {type}
+              </Badge>
+            );
+          },
         },
-      },
-    ];
+        {
+          accessorKey: "item.productionYear",
+          id: "item_year",
+          header: "Year",
+          cell: ({ row }) => {
+            const year = row.original.item.productionYear;
+            return <div className="font-medium">{year || "-"}</div>;
+          },
+        },
+        {
+          accessorKey: "item.communityRating",
+          id: "item_rating",
+          header: () => <div className="text-left">Rating</div>,
+          cell: ({ row }) => {
+            const rating = row.original.item.communityRating;
+            if (!rating) return <div className="text-muted-foreground">-</div>;
+            return (
+              <div className="flex items-center gap-1">
+                <svg
+                  className="w-3 h-3 text-yellow-500"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                  aria-label="Rating"
+                  role="img"
+                >
+                  <path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z" />
+                </svg>
+                <span className="font-medium">{rating.toFixed(1)}</span>
+              </div>
+            );
+          },
+        },
+        {
+          accessorKey: "addedAt",
+          id: "addedAt",
+          header: "Date Added",
+          cell: ({ row }) => {
+            return (
+              <FormattedDate
+                date={row.original.addedAt}
+                format="datetime"
+                fallback="No Date"
+              />
+            );
+          },
+        },
+      ];
 
     if (isOwner) {
       baseColumns.push({
@@ -462,7 +474,7 @@ export function WatchlistItems({
   ]);
 
   const [columnVisibility, setColumnVisibility] =
-    usePersistantState<VisibilityState>(
+    usePersistantState<ColumnVisibilityState>(
       `watchlist-items-column-visibility-${watchlist.id}`,
       {},
     );
@@ -531,12 +543,11 @@ export function WatchlistItems({
   const endIndex = startIndex + pageSize;
   const paginatedData = sortedData.slice(startIndex, endIndex);
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: paginatedData,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
-    autoResetPageIndex: false, // Don't reset page when data changes (e.g. reorder)
     state: {
       columnVisibility,
     },
