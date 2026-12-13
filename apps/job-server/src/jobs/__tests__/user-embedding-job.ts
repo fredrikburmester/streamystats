@@ -39,7 +39,8 @@ const series = Array.from({ length: 3 }, () => ({
   id: randomUUID(),
   episodeId: randomUUID(),
 }));
-const runtimeTicks = 3600 * 10_000_000;
+const playDuration = 3600;
+const runtimeTicks = playDuration * 10_000_000;
 try {
   for (const [serverIndex, server] of fixtures.entries()) {
     const userId = randomUUID();
@@ -107,7 +108,7 @@ try {
         userId,
         userServerId: userId,
         userName: "Viewer",
-        playDuration: runtimeTicks,
+        playDuration,
         runtimeTicks,
         startTime: new Date(now.getTime() - 3_600_000),
         endTime: now,
