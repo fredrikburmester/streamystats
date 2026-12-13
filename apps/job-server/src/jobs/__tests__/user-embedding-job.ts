@@ -122,6 +122,7 @@ try {
       id: randomUUID(),
       name: USER_EMBEDDING_JOB_NAME,
       data: { serverId: server.id },
+      retryCount: 0,
       expireInSeconds: 60,
       heartbeatSeconds: null,
       signal: new AbortController().signal,
