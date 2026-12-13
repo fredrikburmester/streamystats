@@ -66,6 +66,8 @@ Streamystats uses only Jellyfin's current REST API with `Authorization: MediaBro
 
 First time load can take a while, depending on the size of your library.
 
+The `nextjs_image_cache` volume keeps resized posters across updates. It is optional; without it they are fetched from Jellyfin and resized again after each update.
+
 ### Secrets from files
 
 The secrets below can also be read from a file by appending `_FILE` to their name (for example `SESSION_SECRET_FILE=/run/secrets/session_secret`). This works with [Docker secrets](https://docs.docker.com/compose/how-tos/use-secrets/), Kubernetes secret volumes or a Vault/OpenBao agent, in the AIO image as well as the separate `nextjs` and `job-server` images. It follows the official postgres image convention: setting both `VAR` and `VAR_FILE` is an error, and trailing newlines in the file are ignored.

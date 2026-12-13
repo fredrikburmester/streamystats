@@ -23,6 +23,9 @@ services:
       - INTERNAL_API_KEY=${INTERNAL_API_KEY:-${SESSION_SECRET}}
       # Stable encryption key for server action closures (prevents session breakage on redeploy)
       - NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}
+    volumes:
+      # Resized posters, kept across image updates
+      - nextjs_image_cache:/app/apps/nextjs-app/.next/cache/images
     depends_on:
       vectorchord:
         condition: service_healthy
@@ -128,6 +131,7 @@ services:
 
 volumes:
   vectorchord_data:
+  nextjs_image_cache:
 
 networks:
   app-network:

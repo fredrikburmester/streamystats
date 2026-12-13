@@ -100,6 +100,12 @@ Database data is stored in `/var/lib/postgresql/data`. Mount a volume to persist
 -v streamystats_data:/var/lib/postgresql/data
 ```
 
+Optionally mount a volume for resized posters so they survive updates instead of being fetched from Jellyfin and resized again:
+
+```bash
+-v streamystats_image_cache:/app/apps/nextjs-app/.next/cache/images
+```
+
 ## Health Checks
 
 The container exposes a health check that verifies:
