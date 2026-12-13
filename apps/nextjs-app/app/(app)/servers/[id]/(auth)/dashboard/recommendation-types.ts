@@ -24,6 +24,9 @@ export type RecommendationCardItem = {
   parentThumbImageTag?: string | null;
 
   imageBlurHashes?: ImageBlurHashes | null;
+
+  // Set once the item is gone from Jellyfin, which then 404s its images.
+  deletedAt?: Date | string | null;
 };
 
 export type RecommendationListItem = {

@@ -78,7 +78,12 @@ export function ticksToSeconds(ticks: number | null): number {
   return Math.floor(ticks / 10_000_000);
 }
 
-export function formatDateUS(date: string | Date | null): string {
+// Takes the timezone explicitly: without one the server (UTC) and the browser
+// (its local zone) print different times and React hydration fails.
+export function formatDateUS(
+  date: string | Date | null,
+  timeZone: string,
+): string {
   if (!date) return "Never";
   return new Intl.DateTimeFormat("en-US", {
     year: "numeric",
@@ -86,6 +91,7 @@ export function formatDateUS(date: string | Date | null): string {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone,
   }).format(new Date(date));
 }
 

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateUS, formatDuration } from "@/lib/utils";
+import { useServerTimezone } from "@/providers/ServerTimezoneProvider";
 import type { ItemDetailsResponse } from "./types";
 import { ViewerDetailsDialog } from "./ViewerDetailsDialog";
 
@@ -31,6 +32,8 @@ function formatDateOnlyUS(date: string | Date | null): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+    // Premiere dates are calendar dates stored at UTC midnight.
+    timeZone: "UTC",
   }).format(new Date(date));
 }
 
@@ -83,6 +86,7 @@ export function ItemMetadata({
   itemId,
 }: ItemMetadataProps) {
   const [showViewersDialog, setShowViewersDialog] = useState(false);
+  const timezone = useServerTimezone();
   const {
     totalViews,
     totalWatchTime,
@@ -225,11 +229,11 @@ export function ItemMetadata({
               <div className="space-y-2">
                 <KeyValueRow
                   label="First watched"
-                  value={formatDateUS(firstWatched)}
+                  value={formatDateUS(firstWatched, timezone)}
                 />
                 <KeyValueRow
                   label="Last watched"
-                  value={formatDateUS(lastWatched)}
+                  value={formatDateUS(lastWatched, timezone)}
                 />
               </div>
             </CardContent>
