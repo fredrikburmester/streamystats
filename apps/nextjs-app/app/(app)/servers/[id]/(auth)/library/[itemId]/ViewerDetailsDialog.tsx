@@ -81,6 +81,25 @@ const ViewerRow = memo(({ viewer }: { viewer: ItemUserStats }) => (
 ));
 ViewerRow.displayName = "ViewerRow";
 
+function SortHeader({
+  field,
+  label,
+  onSort,
+}: {
+  field: SortBy;
+  label: string;
+  onSort: (field: SortBy) => void;
+}) {
+  return (
+    <TableHead>
+      <Button variant="ghost" onClick={() => onSort(field)}>
+        {label}
+        <ArrowUpDown className="ml-2 h-4 w-4" />
+      </Button>
+    </TableHead>
+  );
+}
+
 export function ViewerDetailsDialog({
   isOpen,
   onOpenChange,
@@ -170,15 +189,6 @@ export function ViewerDetailsDialog({
     serverId,
   ]);
 
-  const SortHeader = ({ field, label }: { field: SortBy; label: string }) => (
-    <TableHead>
-      <Button variant="ghost" onClick={() => handleSort(field)}>
-        {label}
-        <ArrowUpDown className="ml-2 h-4 w-4" />
-      </Button>
-    </TableHead>
-  );
-
   const displayViewers = apiData?.data ?? [];
   const pagination = apiData?.pagination ?? null;
 
@@ -265,11 +275,31 @@ export function ViewerDetailsDialog({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <SortHeader field="userName" label="Username" />
-                    <SortHeader field="watchCount" label="Plays" />
-                    <SortHeader field="totalWatchTime" label="Time Watched" />
-                    <SortHeader field="completionRate" label="Completion" />
-                    <SortHeader field="lastWatched" label="Last Watched" />
+                    <SortHeader
+                      field="userName"
+                      label="Username"
+                      onSort={handleSort}
+                    />
+                    <SortHeader
+                      field="watchCount"
+                      label="Plays"
+                      onSort={handleSort}
+                    />
+                    <SortHeader
+                      field="totalWatchTime"
+                      label="Time Watched"
+                      onSort={handleSort}
+                    />
+                    <SortHeader
+                      field="completionRate"
+                      label="Completion"
+                      onSort={handleSort}
+                    />
+                    <SortHeader
+                      field="lastWatched"
+                      label="Last Watched"
+                      onSort={handleSort}
+                    />
                   </TableRow>
                 </TableHeader>
                 <TableBody>

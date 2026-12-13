@@ -2,7 +2,15 @@
 
 import type { Server } from "@streamystats/database";
 import { z } from "zod/v4";
+import { getServers } from "@/lib/db/server";
+import { getSession } from "@/lib/session";
 import type { ServerPublic } from "@/lib/types";
+
+const CREATE_SERVER_EMBEDDING_PROVIDERS = [
+  "openai-compatible",
+  "ollama",
+  "gemini",
+] as const;
 
 const createServerSchema = z.object({
   name: z.string().min(1).max(200),
@@ -10,7 +18,7 @@ const createServerSchema = z.object({
   apiKey: z.string().min(1).max(500),
   localAddress: z.string().max(500).optional(),
   autoGenerateEmbeddings: z.boolean().optional(),
-  embeddingProvider: z.enum(["openai-compatible", "ollama"]).optional(),
+  embeddingProvider: z.enum(CREATE_SERVER_EMBEDDING_PROVIDERS).optional(),
   embeddingBaseUrl: z.string().max(500).optional(),
   embeddingApiKey: z.string().max(500).optional(),
   embeddingModel: z.string().max(200).optional(),
@@ -24,7 +32,7 @@ interface CreateServerRequest {
   apiKey: string;
   localAddress?: string;
   autoGenerateEmbeddings?: boolean;
-  embeddingProvider?: "openai-compatible" | "ollama";
+  embeddingProvider?: (typeof CREATE_SERVER_EMBEDDING_PROVIDERS)[number];
   embeddingBaseUrl?: string;
   embeddingApiKey?: string;
   embeddingModel?: string;
@@ -47,6 +55,14 @@ interface CreateServerErrorResponse {
 export async function createServer(
   serverData: CreateServerRequest,
 ): Promise<CreateServerSuccessResponse | CreateServerErrorResponse> {
+  const existingServers = await getServers();
+  if (existingServers.length > 0) {
+    const session = await getSession();
+    if (!session?.isAdmin) {
+      return { success: false, details: "Admin privileges required" };
+    }
+  }
+
   const parsed = createServerSchema.safeParse(serverData);
   if (!parsed.success) {
     return { success: false, details: "Invalid input" };
