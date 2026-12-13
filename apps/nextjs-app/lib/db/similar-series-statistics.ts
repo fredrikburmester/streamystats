@@ -3,73 +3,16 @@
 import "server-only";
 
 import { db } from "@streamystats/database";
-import {
-  hiddenRecommendations,
-  type Item,
-  items,
-} from "@streamystats/database/schema";
+import { hiddenRecommendations, items } from "@streamystats/database/schema";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 
 import { getItemEmbeddingComparison } from "./embedding-comparison";
-import type { RecommendationCardItem } from "./recommendation-card";
+import { recommendationItemCardSelect } from "./recommendation-card";
 import type { RecommendationResult } from "./recommendation-engine";
 import { getMe } from "./users";
 
 export type SeriesRecommendationItem = RecommendationResult;
-export type SeriesRecommendationCardItem = RecommendationCardItem;
-
-type RecommendationCardItemWithEmbedding = RecommendationCardItem & {
-  embedding: Item["embedding"];
-};
-
-const itemCardSelect = {
-  id: items.id,
-  name: items.name,
-  type: items.type,
-  productionYear: items.productionYear,
-  runtimeTicks: items.runtimeTicks,
-  genres: items.genres,
-  communityRating: items.communityRating,
-  primaryImageTag: items.primaryImageTag,
-  primaryImageThumbTag: items.primaryImageThumbTag,
-  primaryImageLogoTag: items.primaryImageLogoTag,
-  backdropImageTags: items.backdropImageTags,
-  seriesId: items.seriesId,
-  seriesPrimaryImageTag: items.seriesPrimaryImageTag,
-  parentBackdropItemId: items.parentBackdropItemId,
-  parentBackdropImageTags: items.parentBackdropImageTags,
-  parentThumbItemId: items.parentThumbItemId,
-  parentThumbImageTag: items.parentThumbImageTag,
-} as const;
-
-const itemCardWithEmbeddingColumns = {
-  id: true,
-  name: true,
-  type: true,
-  productionYear: true,
-  runtimeTicks: true,
-  genres: true,
-  communityRating: true,
-  primaryImageTag: true,
-  primaryImageThumbTag: true,
-  primaryImageLogoTag: true,
-  backdropImageTags: true,
-  seriesId: true,
-  seriesPrimaryImageTag: true,
-  parentBackdropItemId: true,
-  parentBackdropImageTags: true,
-  parentThumbItemId: true,
-  parentThumbImageTag: true,
-  embedding: true,
-} as const;
-
-const stripEmbedding = (
-  item: RecommendationCardItemWithEmbedding,
-): RecommendationCardItem => {
-  const { embedding: _embedding, ...card } = item;
-  return card;
-};
 
 export const revalidateSeriesRecommendations = async (
   serverId: number,
@@ -100,15 +43,21 @@ export const getSimilarSeriesForItem = async (
   try {
     const serverIdNum = Number(serverId);
 
-    const targetSeries = await db.query.items.findFirst({
-      where: and(
-        eq(items.id, itemId),
-        eq(items.serverId, serverIdNum),
-        eq(items.type, "Series"),
-        isNotNull(items.embedding),
-      ),
-      columns: itemCardWithEmbeddingColumns,
-    });
+    const [targetSeries] = await db
+      .select({
+        item: recommendationItemCardSelect,
+        embedding: items.embedding,
+      })
+      .from(items)
+      .where(
+        and(
+          eq(items.id, itemId),
+          eq(items.serverId, serverIdNum),
+          eq(items.type, "Series"),
+          isNotNull(items.embedding),
+        ),
+      )
+      .limit(1);
 
     if (!targetSeries?.embedding) {
       return [];
@@ -122,7 +71,7 @@ export const getSimilarSeriesForItem = async (
 
     const similarSeries = await db
       .select({
-        item: itemCardSelect,
+        item: recommendationItemCardSelect,
         similarity: similarity,
       })
       .from(items)
@@ -146,9 +95,7 @@ export const getSimilarSeriesForItem = async (
     return qualifiedSimilarSeries.slice(0, limit).map((result) => ({
       item: result.item,
       similarity: Number(result.similarity),
-      basedOn: [
-        stripEmbedding(targetSeries as RecommendationCardItemWithEmbedding),
-      ],
+      basedOn: [targetSeries.item],
     }));
   } catch (error) {
     console.error("Error getting similar series for item:", error);

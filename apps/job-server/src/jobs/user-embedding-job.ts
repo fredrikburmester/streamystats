@@ -83,7 +83,6 @@ export async function calculateUserEmbeddingsJob(
   console.log(`[user-embeddings] action=start serverId=${serverId}`);
 
   try {
-    // ── Get server embedding dimensions ──────────────────────────────────
     const server = await db
       .select({
         embeddingDimensions: servers.embeddingDimensions,
@@ -97,7 +96,6 @@ export async function calculateUserEmbeddingsJob(
     // Ensure HNSW index for user embeddings
     await ensureUserEmbeddingIndex(dimensions);
 
-    // ── Get active users ─────────────────────────────────────────────────
     const cutoff = new Date(
       Date.now() - ACTIVE_DAYS_THRESHOLD * 24 * 60 * 60 * 1000,
     );

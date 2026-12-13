@@ -19,7 +19,7 @@ import {
   inArray,
   isNotNull,
   isNull,
-  notInArray,
+  notExists,
   sql,
 } from "drizzle-orm";
 import { getBecauseYouWatched } from "./because-you-watched";
@@ -46,13 +46,6 @@ const FRESHNESS_WINDOW_DAYS = 14;
  */
 const MIN_SIMILARITY = 0.05;
 
-/**
- * Maximum number of item IDs to pass in the exclusion list.
- * Postgres handles NOT IN efficiently up to ~5000 values;
- * beyond that, consider a temp table or NOT EXISTS subquery.
- */
-const MAX_EXCLUSION_LIST_SIZE = 5000;
-
 async function getStoredProfileVector({
   serverId,
   userId,
@@ -74,8 +67,7 @@ async function getStoredProfileVector({
 }
 
 /**
- * Get recommendations from the user's taste profile with a single
- * HNSW-indexed vector search.
+ * Rank movie and series candidates against the user's taste profile.
  *
  * Without a time window this uses the pre-computed profile. With one, the
  * profile is built from the sessions that started inside the window, so a
@@ -103,7 +95,6 @@ export async function getProfileRecommendations({
   timeWindow?: TasteProfileWindow;
   includeBasedOn?: boolean;
 }): Promise<RecommendationResult[]> {
-  // ── 1. Resolve the user profile ──────────────────────────────────────────
   const profileVector =
     timeWindow?.start || timeWindow?.end
       ? ((
@@ -119,7 +110,7 @@ export async function getProfileRecommendations({
       : await getStoredProfileVector({ serverId, userId });
 
   // No profile yet: the user-embeddings job has not run or there is no history.
-  if (!profileVector) {
+  if (!profileVector?.some((value) => value !== 0)) {
     return [];
   }
   const { itemLibraryExclusion } = await getStatisticsExclusions(
@@ -127,71 +118,44 @@ export async function getProfileRecommendations({
     viewerUserId === undefined ? userId : (viewerUserId ?? undefined),
   );
 
-  // ── 2. Get hidden + watched item IDs for exclusion ───────────────────────
-  const [hiddenRows, watchedMovieRows, watchedSeriesRows] = await Promise.all([
+  // Keep exclusions in PostgreSQL so long histories never lose watched or
+  // hidden titles. A time window changes taste, not what counts as watched.
+  const hidden = db
+    .select({ id: hiddenRecommendations.itemId })
+    .from(hiddenRecommendations)
+    .where(
+      and(
+        eq(hiddenRecommendations.serverId, serverId),
+        eq(hiddenRecommendations.userId, userId),
+        eq(hiddenRecommendations.itemId, items.id),
+      ),
+    );
+  const watched = (column: typeof sessions.itemId | typeof sessions.seriesId) =>
     db
-      .select({ itemId: hiddenRecommendations.itemId })
-      .from(hiddenRecommendations)
+      .select({ id: column })
+      .from(sessions)
       .where(
         and(
-          eq(hiddenRecommendations.serverId, serverId),
-          eq(hiddenRecommendations.userId, userId),
+          eq(sessions.serverId, serverId),
+          eq(sessions.userId, userId),
+          eq(column, items.id),
         ),
-      )
-      .catch(() => [] as { itemId: string }[]),
+      );
 
-    targetType === "Movie" || targetType === "all"
-      ? db
-          .selectDistinct({ itemId: sessions.itemId })
-          .from(sessions)
-          .where(
-            and(
-              eq(sessions.serverId, serverId),
-              eq(sessions.userId, userId),
-              isNotNull(sessions.itemId),
-            ),
-          )
-      : Promise.resolve([]),
-
-    targetType === "Series" || targetType === "all"
-      ? db
-          .selectDistinct({ itemId: sessions.seriesId })
-          .from(sessions)
-          .where(
-            and(
-              eq(sessions.serverId, serverId),
-              eq(sessions.userId, userId),
-              isNotNull(sessions.seriesId),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
-
-  const excludeIds = new Set<string>();
-  for (const row of hiddenRows) {
-    if (row.itemId) excludeIds.add(row.itemId);
-  }
-  for (const row of watchedMovieRows) {
-    if (row.itemId) excludeIds.add(row.itemId);
-  }
-  for (const row of watchedSeriesRows) {
-    if (row.itemId) excludeIds.add(row.itemId);
-  }
-
-  const excludeArray = Array.from(excludeIds);
-
-  // ── 3. Single vector search with freshness boost ─────────────────
   const freshnessThreshold = new Date(
     Date.now() - FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000,
   );
 
-  const adjustedSimilarity = sql<number>`
-    CASE
-      WHEN ${items.createdAt} > ${freshnessThreshold.toISOString()}
-      THEN (1 - (${cosineDistance(items.embedding, profileVector)})) * ${FRESHNESS_BOOST}
-      ELSE (1 - (${cosineDistance(items.embedding, profileVector)}))
-    END
-  `;
+  // CASE guards the operator itself because PostgreSQL can reorder WHERE
+  // predicates while a library contains embeddings from different models.
+  const similarity = sql<number>`CASE
+    WHEN vector_dims(${items.embedding}) = ${profileVector.length}
+      AND vector_norm(${items.embedding}) > 0
+    THEN 1 - (${cosineDistance(items.embedding, profileVector)})
+  END`;
+  const adjustedSimilarity = sql<number>`${similarity} * CASE
+    WHEN ${items.createdAt} > ${freshnessThreshold.toISOString()}
+    THEN ${FRESHNESS_BOOST}::float8 ELSE 1 END`;
 
   const conditions = [
     eq(items.serverId, serverId),
@@ -200,21 +164,12 @@ export async function getProfileRecommendations({
       : eq(items.type, targetType),
     isNull(items.deletedAt),
     isNotNull(items.embedding),
-    sql`(1 - (${cosineDistance(items.embedding, profileVector)})) > ${MIN_SIMILARITY}`,
+    sql`${similarity} > ${MIN_SIMILARITY}`,
+    notExists(hidden),
+    notExists(watched(sessions.itemId)),
+    targetType === "Movie" ? undefined : notExists(watched(sessions.seriesId)),
     itemLibraryExclusion,
   ];
-
-  // Cap the exclusion list to avoid perf degradation with very large NOT IN clauses
-  if (excludeArray.length > 0) {
-    if (excludeArray.length > MAX_EXCLUSION_LIST_SIZE) {
-      console.warn(
-        `[recommendations] userId=${userId} exclusionListSize=${excludeArray.length} action=capped max=${MAX_EXCLUSION_LIST_SIZE}`,
-      );
-    }
-    conditions.push(
-      notInArray(items.id, excludeArray.slice(0, MAX_EXCLUSION_LIST_SIZE)),
-    );
-  }
 
   const candidates = await db
     .select({
@@ -245,7 +200,6 @@ export async function getProfileRecommendations({
         })
       : new Map<string, RecommendationCardItem[]>();
 
-  // ── 4. Map to result shape ────────────────────────────────────────────────
   return candidates.map((row) => ({
     item: row.item,
     similarity: Number(row.similarity),

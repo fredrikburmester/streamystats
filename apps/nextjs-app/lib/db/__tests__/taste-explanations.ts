@@ -15,11 +15,22 @@ import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 
 mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
+mock.module("next/cache", () => ({
+  cacheLife: () => {},
+  cacheTag: () => {},
+  revalidateTag: () => {},
+}));
 const { getBecauseYouWatched } = await import("../because-you-watched");
 const { getItemAudience } = await import("../item-audience");
 const { getStatisticsExclusions } = await import("../exclusions");
 const { getProfileRecommendations } = await import("../recommendation-engine");
+
+const { getSimilarStatistics, getSimilarItemsForItem } = await import(
+  "../similar-statistics"
+);
+const { getSimilarSeriesForItem } = await import(
+  "../similar-series-statistics"
+);
 
 const testUrl = process.env.STREAMYSTATS_TEST_DATABASE_URL;
 const originalUrl = process.env.DATABASE_URL;
@@ -109,6 +120,7 @@ describe.skipIf(!testUrl)("taste explanations and item audience", () => {
       { ...movie("zero", [0, 0, 0]), type: "Series" },
       { ...movie("different-model", [1, 0, 0, 0]), type: "Series" },
       { ...movie("opposite", [-5, 0, 0]), type: "Series" },
+      { ...movie("new-show", [1, 0, 1]), type: "Series" },
       movie("target", [0.6, 0.8, 0]),
       {
         serverId: sid,
@@ -179,6 +191,12 @@ describe.skipIf(!testUrl)("taste explanations and item audience", () => {
         itemId: id("episode"),
         seriesId: id("show"),
         playDuration: 1800,
+      }),
+      session({
+        user: "stranger",
+        itemId: id("episode"),
+        seriesId: id("show"),
+        playDuration: 300,
       }),
       ...["zero", "different-model", "opposite", "loved"].map((name) =>
         session({ user: "stranger", itemId: id(name), playDuration: 1200 }),
@@ -291,6 +309,56 @@ describe.skipIf(!testUrl)("taste explanations and item audience", () => {
     expect(first?.item.name).toBe("rec-close-to-loved");
     expect(names(first?.basedOn)[0]).toBe("loved");
   });
+
+  test("returns compatible series and skips watched episodes' parent series", async () => {
+    const results = await getSimilarStatistics({
+      serverId: serverId(),
+      userId: id("stranger"),
+      type: "Series",
+      limit: 10,
+      includeBasedOn: false,
+    });
+    expect(results.map((row) => row.item.name)).toEqual(["new-show"]);
+    expect(results[0]?.basedOn).toEqual([]);
+  });
+
+  test("similar items return the source card without exposing its vector", async () => {
+    const movies = await getSimilarItemsForItem(serverId(), id("loved"));
+    const series = await getSimilarSeriesForItem(serverId(), id("show"));
+    expect(names(movies[0]?.basedOn)).toEqual(["loved"]);
+    expect(names(series[0]?.basedOn)).toEqual(["show"]);
+    for (const result of [...movies, ...series]) {
+      expect(result.item).not.toHaveProperty("embedding");
+      expect(result.basedOn[0]).not.toHaveProperty("embedding");
+    }
+  });
+
+  test("keeps watched and hidden titles excluded beyond 5,000 IDs", async () => {
+    const sid = serverId();
+    // Fill the former cap with hidden IDs before any watched IDs are considered.
+    await db.execute(sql`
+      WITH fixtures AS (
+        INSERT INTO items (server_id, id, library_id, name, type, is_folder, raw_data)
+        SELECT ${sid}, ${suffix} || n::text, ${openLibrary}, 'Hidden', 'Movie', false, '{}'
+        FROM generate_series(1, 5000) n
+        RETURNING id
+      )
+      INSERT INTO hidden_recommendations (server_id, user_id, item_id)
+      SELECT ${sid}, ${id("viewer")}, id FROM fixtures
+    `);
+    await db.execute(sql`
+      INSERT INTO hidden_recommendations (server_id, user_id, item_id)
+      VALUES (${sid}, ${id("viewer")}, ${id("rec-close-to-loved")})
+    `);
+    const results = await getProfileRecommendations({
+      serverId: sid,
+      userId: id("viewer"),
+      targetType: "Movie",
+      limit: 20,
+      includeBasedOn: false,
+    });
+    expect(results.map((row) => row.item.name)).toEqual(["target"]);
+  }, 30_000);
 
   test("ranks the users who would watch an item", async () => {
     const audience = await getItemAudience({
