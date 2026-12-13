@@ -5,10 +5,11 @@ import Link from "next/link";
 import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Item, ServerPublic } from "@/lib/types";
+import type { ItemSummary } from "@/lib/db/row-columns";
+import type { ServerPublic } from "@/lib/types";
 import { cn, formatDuration } from "@/lib/utils";
 
-export interface ItemWithStats extends Item {
+export interface ItemWithStats extends ItemSummary {
   totalPlayCount: number;
   totalPlayDuration: number;
 }

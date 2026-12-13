@@ -3,7 +3,6 @@ import {
   db,
   type Item,
   items,
-  type Session,
   sessions,
   type User,
   users,
@@ -22,6 +21,14 @@ import {
   sum,
 } from "drizzle-orm";
 import { getStatisticsExclusions } from "./exclusions";
+import {
+  type ItemSummary,
+  itemSummaryColumns,
+  type SessionSummary,
+  sessionSummaryColumns,
+  type UserSummary,
+  userSummaryColumns,
+} from "./row-columns";
 
 export interface ItemStats {
   totalViews: number;
@@ -44,8 +51,8 @@ export interface ItemUserStats {
 }
 
 export interface ItemWatchHistory {
-  session: Session;
-  user: User | null;
+  session: SessionSummary;
+  user: UserSummary | null;
   watchDate: string;
   watchDuration: number;
   completionPercentage: number;
@@ -623,7 +630,7 @@ export const getItemWatchHistory = async ({
       );
 
   const sessionData = await db
-    .select()
+    .select({ sessions: sessionSummaryColumns, users: userSummaryColumns })
     .from(sessions)
     .leftJoin(users, eq(sessions.userId, users.id))
     .where(whereCondition)
@@ -816,7 +823,7 @@ export const getSeriesEpisodeStats = async ({
 
 export interface SeasonEpisode {
   seasonNumber: number;
-  episodes: Item[];
+  episodes: ItemSummary[];
 }
 
 /**
@@ -844,12 +851,12 @@ export const getSeasonsAndEpisodes = async ({
   if (!includeDeleted) conditions.push(isNull(items.deletedAt));
 
   const allEpisodes = await db
-    .select()
+    .select(itemSummaryColumns)
     .from(items)
     .where(and(...conditions))
     .orderBy(asc(items.parentIndexNumber), asc(items.indexNumber));
 
-  const seasonMap = new Map<number, Item[]>();
+  const seasonMap = new Map<number, ItemSummary[]>();
 
   for (const episode of allEpisodes) {
     const seasonNum = episode.parentIndexNumber!;
@@ -882,7 +889,7 @@ export interface SeasonProgress {
 }
 
 export interface AlmostDoneSeries {
-  series: Item;
+  series: ItemSummary;
   totalEpisodes: number;
   watchedEpisodes: number;
   percentComplete: number;
@@ -1076,7 +1083,7 @@ export const getAlmostDoneSeries = async ({
   // Step 8: Fetch series metadata
   const seriesIdsToFetch = limitedProgress.map((p) => p.seriesId);
   const seriesItems = await db
-    .select()
+    .select(itemSummaryColumns)
     .from(items)
     .where(
       and(
@@ -1086,7 +1093,7 @@ export const getAlmostDoneSeries = async ({
       ),
     );
 
-  const seriesMap = new Map<string, Item>();
+  const seriesMap = new Map<string, ItemSummary>();
   for (const series of seriesItems) {
     seriesMap.set(series.id, series);
   }

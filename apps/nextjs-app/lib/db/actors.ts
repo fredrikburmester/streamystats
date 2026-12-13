@@ -9,6 +9,7 @@ import {
 import { and, count, eq, isNotNull, sql, sum } from "drizzle-orm";
 import type { ActorDetailsResponse, ActorItem } from "./actor-types";
 import { getStatisticsExclusions } from "./exclusions";
+import { itemSummaryColumns } from "./row-columns";
 
 export type {
   ActorDetailsResponse,
@@ -54,7 +55,7 @@ export const getActorDetails = async ({
   // type is stored per item-person relationship, so we select it here
   const itemsWithRoles = await db
     .select({
-      item: items,
+      item: itemSummaryColumns,
       role: itemPeople.role,
       type: itemPeople.type,
     })

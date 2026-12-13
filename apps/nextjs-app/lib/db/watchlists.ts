@@ -10,6 +10,7 @@ import {
   watchlists,
 } from "@streamystats/database";
 import { and, asc, count, desc, eq, or, type SQL, sql } from "drizzle-orm";
+import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 export type SortOrder = "custom" | "name" | "dateAdded" | "releaseDate";
 
@@ -22,7 +23,7 @@ export interface WatchlistWithItems extends Omit<Watchlist, "searchVector"> {
 }
 
 export interface WatchlistItemWithDetails extends WatchlistItem {
-  item: Item;
+  item: ItemSummary;
 }
 
 export type WatchlistListItem = Pick<
@@ -273,7 +274,7 @@ export const getWatchlistWithItems = async ({
   const itemsResult = await db
     .select({
       watchlistItem: watchlistItems,
-      item: items,
+      item: itemSummaryColumns,
     })
     .from(watchlistItems)
     .innerJoin(
@@ -367,9 +368,9 @@ export const getWatchlistPreviewItems = async ({
   watchlistId,
 }: {
   watchlistId: number;
-}): Promise<Item[]> => {
+}): Promise<ItemSummary[]> => {
   const result = await db
-    .select({ item: items })
+    .select({ item: itemSummaryColumns })
     .from(watchlistItems)
     .innerJoin(
       items,
