@@ -4,14 +4,20 @@ import {
   type Cell,
   type ColumnDef,
   type ColumnFiltersState,
+  type ColumnVisibilityState,
+  columnFilteringFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
   type Row,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
-  type VisibilityState,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowUpDown, ChevronDown } from "lucide-react";
 import Link from "next/link";
@@ -35,7 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useQueryParams } from "@/hooks/useQueryParams";
-
+import { autoFilterFns } from "@/lib/table-features";
 import type {
   ItemWatchStats,
   ItemWatchStatsResponse,
@@ -45,6 +51,20 @@ import type {
 import { formatDuration } from "@/lib/utils";
 import { Poster } from "../dashboard/Poster";
 import LibraryDropdown from "./LibraryDropdown";
+
+// Kept outside the component so the table gets the same features object on
+// every render, as v9 expects.
+const features = tableFeatures({
+  columnFilteringFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  filterFns: autoFilterFns,
+});
 
 export interface ItemWatchStatsTableProps {
   server: ServerPublic;
@@ -83,7 +103,7 @@ export function ItemWatchStatsTable({
     [],
   );
   const [columnVisibility, setColumnVisibility] =
-    React.useState<VisibilityState>({});
+    React.useState<ColumnVisibilityState>({});
 
   const { updateQueryParams } = useQueryParams();
 
@@ -113,7 +133,7 @@ export function ItemWatchStatsTable({
     });
   };
 
-  const columns: ColumnDef<ItemWatchStats>[] = [
+  const columns: ColumnDef<typeof features, ItemWatchStats>[] = [
     {
       accessorFn: (row) => row.item.name,
       id: "name",
@@ -280,13 +300,11 @@ export function ItemWatchStatsTable({
     },
   ];
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: data?.data || [],
     columns,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     state: {
       columnFilters,
@@ -417,17 +435,19 @@ const MemoizedTableRow = React.memo(
     server: _server,
     columns: _columns,
   }: {
-    row: Row<ItemWatchStats>;
+    row: Row<typeof features, ItemWatchStats>;
     server: ServerPublic;
-    columns: ColumnDef<ItemWatchStats>[];
+    columns: ColumnDef<typeof features, ItemWatchStats>[];
   }) => {
     return (
       <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
-        {row.getVisibleCells().map((cell: Cell<ItemWatchStats, unknown>) => (
-          <TableCell key={cell.id}>
-            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-          </TableCell>
-        ))}
+        {row
+          .getVisibleCells()
+          .map((cell: Cell<typeof features, ItemWatchStats>) => (
+            <TableCell key={cell.id}>
+              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            </TableCell>
+          ))}
       </TableRow>
     );
   },
