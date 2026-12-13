@@ -278,14 +278,6 @@ interface TokenValidationCacheEntry {
 const tokenValidationCache = new Map<string, TokenValidationCacheEntry>();
 const TOKEN_CACHE_TTL_MS = 60_000; // 60 seconds
 
-function isPrefetchRequest(request: NextRequest): boolean {
-  return (
-    request.headers.has("next-router-prefetch") ||
-    request.headers.get("purpose") === "prefetch" ||
-    request.headers.get("sec-purpose") === "prefetch"
-  );
-}
-
 /**
  * Validates that the Jellyfin access token is still valid.
  * This catches expired/revoked tokens even though the session JWT is valid.
@@ -302,16 +294,13 @@ const validateJellyfinToken = async (
     };
   }
 
+  // Prefetches go through here too: the page load that triggers them has
+  // just filled this cache, so they rarely reach Jellyfin.
   const cacheKey = `${tokenCookie.value}:${session.serverId}:${session.id}`;
   const cached = tokenValidationCache.get(cacheKey);
   const now = Date.now();
   if (cached && cached.expiresAt > now) {
     return cached.result;
-  }
-
-  // Skip live external call on prefetch requests when signed JWT session is already verified
-  if (isPrefetchRequest(request)) {
-    return { type: ResultType.Success, data: true };
   }
 
   const server = await getCachedServer(session.serverId.toString());
