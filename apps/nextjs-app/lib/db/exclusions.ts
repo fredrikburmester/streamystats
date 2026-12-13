@@ -11,6 +11,7 @@ import {
 } from "@streamystats/database";
 import type { AnyColumn } from "drizzle-orm";
 import { and, eq, inArray, not, notInArray, type SQL, sql } from "drizzle-orm";
+import { cache } from "react";
 
 export interface ExclusionSettings {
   excludedUserIds: string[];
@@ -18,14 +19,19 @@ export interface ExclusionSettings {
 }
 
 /**
- * Get exclusion settings for a server.
- * Results are cached for performance.
+ * Get exclusion settings for a server. Every statistics query on a page asks
+ * for them, so they're read once per server request (React's cache), and a
+ * change shows on the next request.
  */
 export async function getExclusionSettings(
   serverId: number | string,
 ): Promise<ExclusionSettings> {
-  const id = Number(serverId);
+  return readExclusionSettings(Number(serverId));
+}
 
+const readExclusionSettings = cache(async function readExclusionSettings(
+  id: number,
+): Promise<ExclusionSettings> {
   const server = await db.query.servers.findFirst({
     where: eq(servers.id, id),
     columns: {
@@ -38,7 +44,7 @@ export async function getExclusionSettings(
     excludedUserIds: server?.excludedUserIds ?? [],
     excludedLibraryIds: server?.excludedLibraryIds ?? [],
   };
-}
+});
 
 /**
  * Get the library IDs a user is allowed to access, or null if unrestricted.
@@ -49,23 +55,30 @@ async function getUserAllowedLibraryIds(
   serverId: number | string,
   userId: string,
 ): Promise<string[] | null> {
-  const id = Number(serverId);
-
-  const user = await db.query.users.findFirst({
-    where: and(eq(users.id, userId), eq(users.serverId, id)),
-    columns: {
-      enableAllFolders: true,
-      enabledFolders: true,
-      isAdministrator: true,
-    },
-  });
-
-  if (!user || user.isAdministrator || user.enableAllFolders) {
-    return null;
-  }
-
-  return user.enabledFolders ?? [];
+  return readUserAllowedLibraryIds(Number(serverId), userId);
 }
+
+const readUserAllowedLibraryIds = cache(
+  async function readUserAllowedLibraryIds(
+    id: number,
+    userId: string,
+  ): Promise<string[] | null> {
+    const user = await db.query.users.findFirst({
+      where: and(eq(users.id, userId), eq(users.serverId, id)),
+      columns: {
+        enableAllFolders: true,
+        enabledFolders: true,
+        isAdministrator: true,
+      },
+    });
+
+    if (!user || user.isAdministrator || user.enableAllFolders) {
+      return null;
+    }
+
+    return user.enabledFolders ?? [];
+  },
+);
 
 /**
  * Build the library condition for rows of the 'items' table. An item can be in
