@@ -126,7 +126,7 @@ export async function POST(req: Request) {
     }
 
     const tools = createChatTools(server.id, session.id, session.isAdmin);
-    const convertedMessages = convertToModelMessages(messages);
+    const convertedMessages = await convertToModelMessages(messages);
 
     const result = streamText({
       model,
