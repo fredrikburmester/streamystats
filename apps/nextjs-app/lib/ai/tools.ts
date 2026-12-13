@@ -302,13 +302,27 @@ function getHolidayHintScore(item: Item): number {
   return keywordHits + genreHits * 2;
 }
 
-const limitSchema = z.object({
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+const mostWatchedSchema = z.object({
   limit: z
     .number()
     .optional()
     .default(10)
     .describe("Number of items to return"),
+  startDate: isoDate
+    .optional()
+    .describe(
+      "Only count plays from this date (YYYY-MM-DD). Leave out for all time.",
+    ),
+  endDate: isoDate
+    .optional()
+    .describe(
+      "Only count plays up to and including this date (YYYY-MM-DD). Leave out for all time.",
+    ),
 });
+
+const MAX_HISTORY_ITEMS = 100;
 
 const limitTypeSchema = z.object({
   limit: z
@@ -331,10 +345,19 @@ export function createChatTools(
   return {
     getUserMostWatchedMovies: tool({
       description:
-        "Get the user's most watched movies ordered by total watch time",
-      inputSchema: limitSchema,
-      execute: async ({ limit }: z.infer<typeof limitSchema>) => {
-        const result = await getMostWatchedItems({ serverId, userId });
+        "Get the user's most watched movies ranked by total watch time, all time or within a date range. Use this, not getHistoryByFilters, for questions like 'my most watched movies this year' or 'top movies last month'.",
+      inputSchema: mostWatchedSchema,
+      execute: async ({
+        limit,
+        startDate,
+        endDate,
+      }: z.infer<typeof mostWatchedSchema>) => {
+        const result = await getMostWatchedItems({
+          serverId,
+          userId,
+          startDate,
+          endDate,
+        });
         const movies = result.Movie.slice(0, limit);
         return {
           movies: movies.map((m) =>
@@ -346,17 +369,28 @@ export function createChatTools(
           message:
             movies.length > 0
               ? `Found ${movies.length} most watched movies`
-              : "No movies watched yet",
+              : startDate || endDate
+                ? "No movies watched in that period"
+                : "No movies watched yet",
         };
       },
     }),
 
     getUserMostWatchedSeries: tool({
       description:
-        "Get the user's most watched TV series ordered by total watch time",
-      inputSchema: limitSchema,
-      execute: async ({ limit }: z.infer<typeof limitSchema>) => {
-        const result = await getMostWatchedItems({ serverId, userId });
+        "Get the user's most watched TV series ranked by total watch time, all time or within a date range. Use this, not getHistoryByFilters, for questions like 'my most watched series this year' or 'top series last month'.",
+      inputSchema: mostWatchedSchema,
+      execute: async ({
+        limit,
+        startDate,
+        endDate,
+      }: z.infer<typeof mostWatchedSchema>) => {
+        const result = await getMostWatchedItems({
+          serverId,
+          userId,
+          startDate,
+          endDate,
+        });
         const series = result.Series.slice(0, limit);
         return {
           series: series.map((s) =>
@@ -368,7 +402,9 @@ export function createChatTools(
           message:
             series.length > 0
               ? `Found ${series.length} most watched series`
-              : "No series watched yet",
+              : startDate || endDate
+                ? "No series watched in that period"
+                : "No series watched yet",
         };
       },
     }),
@@ -708,7 +744,7 @@ export function createChatTools(
 
     getHistoryByFilters: tool({
       description:
-        "Get playback history with filters for user, item type, and time interval. Use this to see what specific items were watched during a time period. Can be combined with getUserWatchStatistics to get detailed viewing information.",
+        "Get individual playback sessions with filters for user, item type, and time interval. Use this to see what specific items were watched during a time period, not to rank items: for most watched movies or series use getUserMostWatchedMovies or getUserMostWatchedSeries with a date range. Returns at most 100 sessions.",
       inputSchema: z.object({
         userId: z
           .string()
@@ -734,7 +770,7 @@ export function createChatTools(
           .optional()
           .default(50)
           .describe(
-            "Maximum number of history items to return. Defaults to 50.",
+            "Maximum number of history items to return. Defaults to 50, at most 100.",
           ),
       }),
       execute: async ({
@@ -751,7 +787,7 @@ export function createChatTools(
           itemType: itemType || "all",
           startDate,
           endDate,
-          limit: limit || 50,
+          limit: Math.min(limit || 50, MAX_HISTORY_ITEMS),
         });
 
         return {
