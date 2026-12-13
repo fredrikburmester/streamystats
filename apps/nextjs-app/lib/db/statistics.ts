@@ -24,6 +24,7 @@ import {
 } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
+import { toSessionDateRange } from "./session-date-range";
 
 interface ItemWithStats extends Item {
   totalPlayCount: number;
@@ -40,10 +41,14 @@ export async function getMostWatchedItems({
   serverId,
   userId,
   viewerUserId,
+  startDate,
+  endDate,
 }: {
   serverId: string | number;
   userId?: string | number;
   viewerUserId?: string;
+  startDate?: string;
+  endDate?: string;
 }): Promise<MostWatchedItems> {
   "use cache";
   cacheTag("user-analytics");
@@ -64,6 +69,14 @@ export async function getMostWatchedItems({
   // Add userId filter if provided
   if (userId !== undefined) {
     whereConditions.push(eq(sessions.userId, String(userId)));
+  }
+
+  const { start, end } = toSessionDateRange({ startDate, endDate });
+  if (start) {
+    whereConditions.push(gte(sessions.startTime, start));
+  }
+  if (end) {
+    whereConditions.push(lte(sessions.startTime, end));
   }
 
   // Add exclusion filters
