@@ -1,4 +1,5 @@
 import type { Server as DatabaseServer } from "@streamystats/database";
+import type { ItemSummary } from "./db/row-columns";
 
 // Re-export types from database
 export type {
@@ -33,7 +34,7 @@ export interface AggregatedLibraryStatistics {
 // Type definitions for item watch statistics
 export interface ItemWatchStats {
   item_id: string;
-  item: Item;
+  item: ItemSummary;
   total_watch_time: number;
   watch_count: number;
   unique_viewers: number;

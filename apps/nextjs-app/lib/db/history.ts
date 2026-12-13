@@ -1,14 +1,6 @@
 import "server-only";
 
-import {
-  db,
-  type Item,
-  items,
-  type Session,
-  sessions,
-  type User,
-  users,
-} from "@streamystats/database";
+import { db, items, sessions, users } from "@streamystats/database";
 import {
   type AnyColumn,
   and,
@@ -28,6 +20,20 @@ import {
 } from "drizzle-orm";
 import { parseValueFilter } from "@/lib/filter-values";
 import { getStatisticsExclusions } from "./exclusions";
+import {
+  type ItemSummary,
+  itemSummaryColumns,
+  type SessionSummary,
+  sessionSummaryColumns,
+  type UserSummary,
+  userSummaryColumns,
+} from "./row-columns";
+
+const historyRowColumns = {
+  sessions: sessionSummaryColumns,
+  items: itemSummaryColumns,
+  users: userSummaryColumns,
+};
 
 /**
  * A filter parameter as a condition: one value, a list (`a,b`), or
@@ -48,9 +54,9 @@ function valueFilter(
 }
 
 export interface HistoryItem {
-  session: Session;
-  item: Item | null;
-  user: User | null;
+  session: SessionSummary;
+  item: ItemSummary | null;
+  user: UserSummary | null;
 }
 
 export interface HistoryResponse {
@@ -176,7 +182,7 @@ export const getHistory = async (
 
   // Build the query to get session data with joined item and user information
   const baseQuery = db
-    .select()
+    .select(historyRowColumns)
     .from(sessions)
     .leftJoin(
       items,
@@ -330,7 +336,7 @@ export const getUserHistory = async (
 
   // Build the query to get session data with joined item and user information
   const baseQuery = db
-    .select()
+    .select(historyRowColumns)
     .from(sessions)
     .leftJoin(
       items,
@@ -432,7 +438,7 @@ export const getItemHistory = async (
   }
 
   const data = await db
-    .select()
+    .select(historyRowColumns)
     .from(sessions)
     .leftJoin(
       items,
@@ -526,7 +532,7 @@ export const getHistoryByFilters = async ({
     itemType && itemType !== "all" && itemType !== undefined;
 
   const query = db
-    .select()
+    .select(historyRowColumns)
     .from(sessions)
     .leftJoin(
       items,
