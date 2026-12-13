@@ -59,6 +59,7 @@ const PosterComponent = ({
   const [blurHash, setBlurHash] = useState<string | null>(null);
 
   const isEpisode = item.type === "Episode";
+  const isRemoved = Boolean(item.deletedAt);
   const { aspectRatio } = getImageDimensions(preferredImageType, isEpisode);
   const containerClassName = `relative ${
     size === "large" ? "w-24" : "w-16"
@@ -66,7 +67,7 @@ const PosterComponent = ({
 
   // Memoize the image URL calculation
   const imageUrl = useMemo(() => {
-    if (!item.id) {
+    if (!item.id || isRemoved) {
       return null;
     }
 
@@ -146,6 +147,7 @@ const PosterComponent = ({
     item?.primaryImageLogoTag,
     item?.primaryImageThumbTag,
     isEpisode,
+    isRemoved,
     server.url,
     height,
     width,
@@ -260,7 +262,7 @@ const PosterComponent = ({
               <Tv className="h-4 w-4 text-muted-foreground/70" />
             )}
             <span className="text-[10px] text-muted-foreground/70">
-              {hasError ? "Removed" : "No Image"}
+              {hasError || isRemoved ? "Removed" : "No Image"}
             </span>
           </div>
         </div>
@@ -308,6 +310,7 @@ export const Poster = memo(PosterComponent, (prevProps, nextProps) => {
     prevProps.item.id === nextProps.item.id &&
     prevProps.item.primaryImageTag === nextProps.item.primaryImageTag &&
     prevProps.item.imageBlurHashes === nextProps.item.imageBlurHashes &&
+    Boolean(prevProps.item.deletedAt) === Boolean(nextProps.item.deletedAt) &&
     prevProps.server.url === nextProps.server.url &&
     prevProps.width === nextProps.width &&
     prevProps.height === nextProps.height &&

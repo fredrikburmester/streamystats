@@ -103,11 +103,11 @@ export function YearInNumbersSection({
             <div className="hidden md:block w-px self-stretch bg-gradient-to-b from-blue-400 to-transparent" />
             <p className="text-xl md:text-2xl text-white/70 max-w-2xl leading-relaxed">
               <Highlight>
-                {overview.totalPlays.toLocaleString()} plays
+                {overview.totalPlays.toLocaleString("en-US")} plays
               </Highlight>{" "}
               across{" "}
               <Highlight>
-                {overview.uniqueItemsWatched.toLocaleString()} titles
+                {overview.uniqueItemsWatched.toLocaleString("en-US")} titles
               </Highlight>
               . <Tagline>Here's how you spent your time.</Tagline>
             </p>
@@ -117,7 +117,7 @@ export function YearInNumbersSection({
         <div className="grid grid-cols-2 md:grid-cols-3 gap-8 md:gap-12">
           <StatItem
             icon={<Play className="w-6 h-6" />}
-            value={overview.totalPlays.toLocaleString()}
+            value={overview.totalPlays.toLocaleString("en-US")}
             label="Plays"
             delay={0.1}
           />
@@ -129,7 +129,7 @@ export function YearInNumbersSection({
           />
           <StatItem
             icon={<Film className="w-6 h-6" />}
-            value={overview.uniqueItemsWatched.toLocaleString()}
+            value={overview.uniqueItemsWatched.toLocaleString("en-US")}
             label="Unique Titles"
             delay={0.2}
           />

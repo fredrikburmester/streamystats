@@ -168,6 +168,7 @@ export function HistoryTable({
                   parentThumbItemId: row.original.item?.parentThumbItemId,
                   parentThumbImageTag: row.original.item?.parentThumbImageTag,
                   imageBlurHashes: row.original.item?.imageBlurHashes,
+                  deletedAt: row.original.item?.deletedAt,
                 }}
                 server={server}
               />

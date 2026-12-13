@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/table";
 import type { ItemUserStats } from "@/lib/db/items";
 import { formatDateUS, formatDuration } from "@/lib/utils";
+import { useServerTimezone } from "@/providers/ServerTimezoneProvider";
 
 interface ViewerDetailsDialogProps {
   isOpen: boolean;
@@ -62,23 +63,26 @@ function getCompletionBadgeVariant(
 }
 
 // Only memoize the row component to prevent unnecessary re-renders of individual rows
-const ViewerRow = memo(({ viewer }: { viewer: ItemUserStats }) => (
-  <TableRow className="hover:bg-muted/30">
-    <TableCell className="font-medium">{viewer.user.name}</TableCell>
-    <TableCell className="text-center font-semibold">
-      {viewer.watchCount}
-    </TableCell>
-    <TableCell>{formatDuration(viewer.totalWatchTime)}</TableCell>
-    <TableCell>
-      <Badge variant={getCompletionBadgeVariant(viewer.completionRate)}>
-        {viewer.completionRate.toFixed(1)}%
-      </Badge>
-    </TableCell>
-    <TableCell className="text-sm text-muted-foreground">
-      {formatDateUS(viewer.lastWatched)}
-    </TableCell>
-  </TableRow>
-));
+const ViewerRow = memo(({ viewer }: { viewer: ItemUserStats }) => {
+  const timezone = useServerTimezone();
+  return (
+    <TableRow className="hover:bg-muted/30">
+      <TableCell className="font-medium">{viewer.user.name}</TableCell>
+      <TableCell className="text-center font-semibold">
+        {viewer.watchCount}
+      </TableCell>
+      <TableCell>{formatDuration(viewer.totalWatchTime)}</TableCell>
+      <TableCell>
+        <Badge variant={getCompletionBadgeVariant(viewer.completionRate)}>
+          {viewer.completionRate.toFixed(1)}%
+        </Badge>
+      </TableCell>
+      <TableCell className="text-sm text-muted-foreground">
+        {formatDateUS(viewer.lastWatched, timezone)}
+      </TableCell>
+    </TableRow>
+  );
+});
 ViewerRow.displayName = "ViewerRow";
 
 function SortHeader({

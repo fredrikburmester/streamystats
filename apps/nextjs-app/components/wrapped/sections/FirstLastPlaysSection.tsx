@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ServerPublic } from "@/lib/types";
 import { getJellyfinImageUrl } from "@/lib/utils";
+import { useServerTimezone } from "@/providers/ServerTimezoneProvider";
 import {
   AccentHighlight,
   SectionDescription,
@@ -33,9 +34,10 @@ interface FirstLastPlaysSectionProps {
   serverId: number;
 }
 
-function formatDate(timestamp: string): string {
+function formatDate(timestamp: string, timeZone: string): string {
   return new Date(timestamp)
     .toLocaleDateString("en-US", {
+      timeZone,
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -54,6 +56,7 @@ interface PlayCardProps {
 }
 
 function PlayCard({ watch, label, imageUrl, serverId, delay }: PlayCardProps) {
+  const timezone = useServerTimezone();
   return (
     <motion.div
       initial={{ opacity: 0, y: 40 }}
@@ -93,7 +96,7 @@ function PlayCard({ watch, label, imageUrl, serverId, delay }: PlayCardProps) {
             <p className="text-white/60 mt-1">{watch.seriesName}</p>
           )}
           <p className="text-sm text-white/40 mt-3 font-mono">
-            {formatDate(watch.timestamp)}
+            {formatDate(watch.timestamp, timezone)}
           </p>
         </div>
       </Link>
