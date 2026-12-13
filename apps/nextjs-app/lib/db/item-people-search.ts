@@ -1,6 +1,6 @@
 import { db, itemPeople, items, people } from "@streamystats/database";
-import type { Item } from "@streamystats/database/schema";
 import { and, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 export interface ItemPeopleSearchCredit {
   personId: string;
@@ -10,11 +10,11 @@ export interface ItemPeopleSearchCredit {
 }
 
 interface ItemPeopleSearchRow extends ItemPeopleSearchCredit {
-  item: Item;
+  item: ItemSummary;
 }
 
 export interface ItemPeopleSearchResult {
-  item: Item;
+  item: ItemSummary;
   credits: ItemPeopleSearchCredit[];
 }
 
@@ -105,7 +105,7 @@ export async function findItemsByPerson({
 
   const rows = await db
     .select({
-      item: items,
+      item: itemSummaryColumns,
       personId: people.id,
       personName: people.name,
       creditType: itemPeople.type,
@@ -159,7 +159,7 @@ export async function findItemsByCharacter({
 
   const rows = await db
     .select({
-      item: items,
+      item: itemSummaryColumns,
       personId: people.id,
       personName: people.name,
       creditType: itemPeople.type,

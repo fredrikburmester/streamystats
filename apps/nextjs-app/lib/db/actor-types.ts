@@ -1,8 +1,8 @@
 import "server-only";
 
-import type { Item } from "@streamystats/database";
 import { db, itemPeople, people } from "@streamystats/database";
 import { and, eq } from "drizzle-orm";
+import type { ItemSummary } from "./row-columns";
 
 /**
  * Person type from the normalized people table
@@ -27,7 +27,7 @@ export interface ActorStats {
 }
 
 export interface ActorItem {
-  item: Item;
+  item: ItemSummary;
   role?: string;
   totalViews: number;
   totalWatchTime: number;

@@ -4,7 +4,6 @@ import "server-only";
 
 import {
   db,
-  type Item,
   itemPeople,
   items,
   people,
@@ -28,6 +27,7 @@ import {
 } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
+import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 // =============================================================================
 // Types
@@ -67,7 +67,7 @@ export interface WrappedOverview {
   } | null;
 }
 
-export interface ItemWithStats extends Item {
+export interface ItemWithStats extends ItemSummary {
   totalPlayCount: number;
   totalPlayDuration: number;
 }
@@ -478,7 +478,7 @@ export async function getWrappedTopItems(
   const itemsData =
     itemIds.length > 0
       ? await db
-          .select()
+          .select(itemSummaryColumns)
           .from(items)
           .where(and(...itemConditions))
       : [];
@@ -536,7 +536,7 @@ export async function getWrappedTopItems(
   if (seriesStatsMap.size > 0) {
     const seriesIds = Array.from(seriesStatsMap.keys());
     const seriesItems = await db
-      .select()
+      .select(itemSummaryColumns)
       .from(items)
       .where(
         and(

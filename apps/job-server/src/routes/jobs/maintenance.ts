@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { db, jobResults, servers } from "@streamystats/database";
 import { eq, and, sql } from "drizzle-orm";
 import { cleanupDeletedItems } from "../../jellyfin/sync/deleted-items";
+import { jobHasNoFinalResult } from "../../jobs/job-logger";
 
 const app = new Hono();
 
@@ -14,7 +15,8 @@ app.post("/cleanup-stale", async (c) => {
         and(
           eq(jobResults.jobName, "generate-item-embeddings"),
           eq(jobResults.status, "processing"),
-          sql`${jobResults.createdAt} < NOW() - INTERVAL '10 minutes'`
+          sql`${jobResults.createdAt} < NOW() - INTERVAL '10 minutes'`,
+          jobHasNoFinalResult
         )
       );
 

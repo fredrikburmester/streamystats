@@ -2,13 +2,7 @@
 
 import "server-only";
 
-import {
-  db,
-  type Item,
-  items,
-  libraries,
-  sessions,
-} from "@streamystats/database";
+import { db, items, libraries, sessions } from "@streamystats/database";
 import {
   and,
   count,
@@ -24,9 +18,10 @@ import {
 } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
+import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 import { toSessionDateRange } from "./session-date-range";
 
-interface ItemWithStats extends Item {
+interface ItemWithStats extends ItemSummary {
   totalPlayCount: number;
   totalPlayDuration: number;
 }
@@ -118,7 +113,7 @@ export async function getMostWatchedItems({
   const itemsData =
     itemIds.length > 0
       ? await db
-          .select()
+          .select(itemSummaryColumns)
           .from(items)
           .where(and(...itemConditions))
       : [];
@@ -188,7 +183,7 @@ export async function getMostWatchedItems({
   if (seriesStatsMap.size > 0) {
     const seriesIds = Array.from(seriesStatsMap.keys());
     const seriesItems = await db
-      .select()
+      .select(itemSummaryColumns)
       .from(items)
       .where(
         and(

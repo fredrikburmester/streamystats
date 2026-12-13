@@ -2,7 +2,6 @@ import "server-only";
 
 import {
   db,
-  type Item,
   items,
   libraries,
   mediaSources,
@@ -24,6 +23,7 @@ import {
   sum,
 } from "drizzle-orm";
 import { getStatisticsExclusions } from "./exclusions";
+import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 // Type definitions for library statistics
 export interface AggregatedLibraryStatistics {
@@ -40,7 +40,7 @@ export interface AggregatedLibraryStatistics {
 // Type definitions for item watch statistics
 export interface ItemWatchStats {
   item_id: string;
-  item: Item;
+  item: ItemSummary;
   total_watch_time: number;
   watch_count: number;
   unique_viewers: number;
@@ -228,7 +228,7 @@ export const getLibraryItemsWithStats = async ({
   // Build the base query for items with watch stats
   const baseQuery = db
     .select({
-      item: items,
+      item: itemSummaryColumns,
       totalWatchTime:
         sql<number>`COALESCE(SUM(${sessions.playDuration}), 0)`.as(
           "total_watch_time",
@@ -303,7 +303,7 @@ export const getLibraryItemsWithStats = async ({
   // Transform results to match expected interface
   const data: ItemWatchStats[] = results.map(
     (row: {
-      item: Item;
+      item: ItemSummary;
       totalWatchTime: number;
       watchCount: number;
       uniqueViewers: number;
