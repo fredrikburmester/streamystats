@@ -40,22 +40,29 @@ async function ensureUserEmbeddingIndex(dimensions: number): Promise<void> {
 
   try {
     const existing = await db.execute<{
-      indexname: string;
       indexdef: string;
+      indisvalid: boolean;
     }>(sql`
-      SELECT indexname, indexdef FROM pg_indexes
-      WHERE tablename = 'user_embeddings' AND indexname = 'user_embeddings_embedding_idx'
+      SELECT pg_get_indexdef(indexrelid) AS indexdef, indisvalid
+      FROM pg_index
+      WHERE indrelid = 'user_embeddings'::regclass
+        AND indexrelid = to_regclass('user_embeddings_embedding_idx')
     `);
 
     if (existing.length > 0) {
-      const def = existing[0].indexdef;
+      const { indexdef: def, indisvalid } = existing[0];
       const m = def.match(/vector\((\d+)\)/);
-      if (m && Number.parseInt(m[1], 10) === dimensions) {
+      if (
+        indisvalid &&
+        m &&
+        Number.parseInt(m[1], 10) === dimensions &&
+        def.includes("vector_dims")
+      ) {
         userIndexEnsuredForDimension.add(dimensions);
         return;
       }
       console.info(
-        `[user-embeddings-index] dimensions=${dimensions} action=dropExisting reason=dimensionMismatch`,
+        `[user-embeddings-index] dimensions=${dimensions} action=dropExisting reason=incompatibleIndex`,
       );
       await db.execute(sql`DROP INDEX IF EXISTS user_embeddings_embedding_idx`);
     }
@@ -63,10 +70,13 @@ async function ensureUserEmbeddingIndex(dimensions: number): Promise<void> {
     console.info(
       `[user-embeddings-index] dimensions=${dimensions} action=create method=hnsw`,
     );
+    // Servers share this table. Only cast profiles that fit the indexed model size.
+    const size = sql.raw(String(dimensions));
     await db.execute(sql`
       CREATE INDEX CONCURRENTLY IF NOT EXISTS user_embeddings_embedding_idx
       ON user_embeddings
-      USING hnsw ((embedding::vector(${sql.raw(String(dimensions))})) vector_cosine_ops)
+      USING hnsw ((embedding::vector(${size})) vector_cosine_ops)
+      WHERE vector_dims(embedding) = ${size}
     `);
     userIndexEnsuredForDimension.add(dimensions);
   } catch (error) {

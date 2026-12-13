@@ -139,6 +139,13 @@ try {
     for (const [dimension, expected] of embedding.entries()) {
       assert.ok(Math.abs(profile.embedding[dimension] - expected) < 0.000001);
     }
+    // A different model's profile must remain writable while the 3D index exists.
+    if (serverIndex === 0) {
+      await db
+        .update(userEmbeddings)
+        .set({ embedding: [1, 0, 0, 0] })
+        .where(eq(userEmbeddings.id, profile.id));
+    }
   }
   console.log("taste profile regressions passed");
 } finally {
