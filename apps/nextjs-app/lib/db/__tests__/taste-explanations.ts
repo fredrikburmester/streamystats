@@ -106,6 +106,9 @@ describe.skipIf(!testUrl)("taste explanations and item audience", () => {
       movie("locked-favorite", [1, 0, 0.2], lockedLibrary),
       movie("rec-close-to-loved", [0.95, 0.05, 0]),
       movie("rec-close-to-show", [0, 0.1, 1]),
+      { ...movie("zero", [0, 0, 0]), type: "Series" },
+      { ...movie("different-model", [1, 0, 0, 0]), type: "Series" },
+      { ...movie("opposite", [-5, 0, 0]), type: "Series" },
       movie("target", [0.6, 0.8, 0]),
       {
         serverId: sid,
@@ -177,6 +180,9 @@ describe.skipIf(!testUrl)("taste explanations and item audience", () => {
         seriesId: id("show"),
         playDuration: 1800,
       }),
+      ...["zero", "different-model", "opposite", "loved"].map((name) =>
+        session({ user: "stranger", itemId: id(name), playDuration: 1200 }),
+      ),
       session({ user: "fan", itemId: id("target"), playDuration: 6000 }),
     ]);
 
@@ -227,6 +233,21 @@ describe.skipIf(!testUrl)("taste explanations and item audience", () => {
     for (const sources of result.values()) {
       expect(names(sources)).not.toContain("bounced");
     }
+  });
+
+  test("skips self, zero and incompatible vectors while retaining negative matches", async () => {
+    const result = await getBecauseYouWatched({
+      serverId: serverId(),
+      userId: id("stranger"),
+      itemIds: [id("zero"), id("loved"), id("rec-close-to-loved")],
+    });
+
+    expect(result.has(id("zero"))).toBe(false);
+    expect(names(result.get(id("loved")))).toEqual(["opposite"]);
+    expect(names(result.get(id("rec-close-to-loved")))).toEqual([
+      "loved",
+      "opposite",
+    ]);
   });
 
   test("leaves out titles from libraries the viewer can't open", async () => {

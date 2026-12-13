@@ -10,11 +10,9 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   type SQL,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import { groupBecauseYouWatched } from "@/lib/because-you-watched";
 import {
   type RecommendationCardItem,
@@ -68,46 +66,55 @@ export async function getBecauseYouWatched({
     .groupBy(watchedTitleId)
     .having(sql`SUM(${sessions.playDuration}) >= ${MIN_SOURCE_PLAY_SECONDS}`);
 
-  const recommended = alias(items, "recommended");
-  const distance = sql<number>`${items.embedding} <=> ${recommended.embedding}`;
-
-  const sources = db
-    .select({
-      sourceId: sql<string>`${items.id}`.as("source_id"),
-      similarity: sql<number>`1 - (${distance})`.as("source_similarity"),
-    })
+  // Materialize both sides so each vector is fetched and normalized once per
+  // batch. A zero vector has no cosine similarity and must not outrank negatives.
+  const vectorColumns = {
+    id: items.id,
+    embedding: sql`l2_normalize(${items.embedding})`.as("embedding"),
+    dims: sql`vector_dims(${items.embedding})`.as("dims"),
+  };
+  const validEmbedding = and(
+    eq(items.serverId, serverId),
+    isNotNull(items.embedding),
+    sql`vector_norm(${items.embedding}) > 0`,
+  );
+  const recommended = db
+    .select(vectorColumns)
+    .from(items)
+    .where(and(validEmbedding, inArray(items.id, itemIds)));
+  const watched = db
+    .select(vectorColumns)
     .from(items)
     .where(
       and(
-        eq(items.serverId, serverId),
+        validEmbedding,
         inArray(items.type, ["Movie", "Series"]),
         isNull(items.deletedAt),
-        isNotNull(items.embedding),
-        ne(items.id, recommended.id),
-        sql`vector_dims(${items.embedding}) = vector_dims(${recommended.embedding})`,
         inArray(items.id, watchedTitles),
         libraryExclusion,
       ),
-    )
-    .orderBy(distance)
-    .limit(SOURCES_PER_RECOMMENDATION)
-    .as("sources");
-
-  const matches = await db
-    .select({
-      recommendationId: recommended.id,
-      sourceId: sources.sourceId,
-      similarity: sources.similarity,
-    })
-    .from(recommended)
-    .innerJoinLateral(sources, sql`true`)
-    .where(
-      and(
-        eq(recommended.serverId, serverId),
-        inArray(recommended.id, itemIds),
-        isNotNull(recommended.embedding),
-      ),
     );
+
+  // For unit vectors the negative inner product orders matches by descending
+  // cosine similarity. Keep the per-item top three inside the lateral join.
+  const matches = await db.execute<{
+    recommendationId: string;
+    sourceId: string;
+    similarity: number;
+  }>(sql`
+    WITH recommended AS MATERIALIZED (${recommended}),
+         watched AS MATERIALIZED (${watched})
+    SELECT r.id AS "recommendationId", s.id AS "sourceId",
+           -s.distance AS similarity
+    FROM recommended r
+    CROSS JOIN LATERAL (
+      SELECT w.id, w.embedding <#> r.embedding AS distance
+      FROM watched w
+      WHERE w.id <> r.id AND w.dims = r.dims
+      ORDER BY distance, w.id
+      LIMIT ${SOURCES_PER_RECOMMENDATION}
+    ) s
+  `);
 
   if (matches.length === 0) {
     return new Map();
