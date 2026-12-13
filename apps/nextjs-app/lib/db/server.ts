@@ -407,20 +407,21 @@ export const getEmbeddingProgress = async ({
             `[embeddings] serverId=${serverId} action=staleDetected status=markFailed heartbeatAgeMs=${heartbeatAge}`,
           );
 
-          // Mark the stale job as failed
-          await db.insert(jobResults).values({
-            jobId: `cleanup-${serverId}-${Date.now()}`,
-            jobName: "generate-item-embeddings",
-            status: "failed",
-            result: {
-              serverId,
-              error: "Job timed out or became stale",
-              staleSince: new Date().toISOString(),
-              originalJobId: job.jobId,
-            },
-            processingTime: null,
-            error: "Job exceeded maximum processing time or lost heartbeat",
-          });
+          // Mark the stale job's own row as failed, so the job can still
+          // overwrite it with its real outcome if it was only slow.
+          await db
+            .update(jobResults)
+            .set({
+              status: "failed",
+              error: "Job exceeded maximum processing time or lost heartbeat",
+              result: {
+                ...(isPlainObject(job.result) ? job.result : {}),
+                serverId,
+                error: "Job timed out or became stale",
+                staleSince: new Date().toISOString(),
+              },
+            })
+            .where(eq(jobResults.id, job.id));
 
           status = "failed";
         } else {
@@ -456,6 +457,10 @@ export const getEmbeddingProgress = async ({
   }
 };
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 // Helper function to cleanup stale embedding jobs across all servers
 export const cleanupStaleEmbeddingJobs = async (): Promise<number> => {
   try {
@@ -468,6 +473,13 @@ export const cleanupStaleEmbeddingJobs = async (): Promise<number> => {
           eq(jobResults.jobName, "generate-item-embeddings"),
           eq(jobResults.status, "processing"),
           sql`${jobResults.createdAt} < NOW() - INTERVAL '10 minutes'`,
+          // Skip rows whose job already finished in another row.
+          sql`NOT EXISTS (
+            SELECT 1 FROM job_results done
+            WHERE done.job_id = ${jobResults.jobId}
+              AND done.id <> ${jobResults.id}
+              AND done.status IN ('completed', 'failed')
+          )`,
         ),
       );
 

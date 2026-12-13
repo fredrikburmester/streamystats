@@ -9,6 +9,7 @@ import type { EmbeddingJobResult } from "@streamystats/database/schema";
 import { eq, and, sql, ne, or, isNull, lt } from "drizzle-orm";
 import { cleanupDeletedItems } from "../jellyfin/sync/deleted-items";
 import { activityScheduler } from "./scheduler";
+import { jobHasNoFinalResult } from "./job-logger";
 
 export const SCHEDULER_MAINTENANCE_JOB_NAME = "scheduler-maintenance";
 
@@ -83,7 +84,8 @@ async function runJobCleanup(): Promise<void> {
         and(
           eq(jobResults.jobName, "generate-item-embeddings"),
           eq(jobResults.status, "processing"),
-          sql`${jobResults.createdAt} < NOW() - INTERVAL '10 minutes'`
+          sql`${jobResults.createdAt} < NOW() - INTERVAL '10 minutes'`,
+          jobHasNoFinalResult
         )
       );
 
