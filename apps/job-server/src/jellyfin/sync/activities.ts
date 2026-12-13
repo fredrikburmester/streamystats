@@ -14,6 +14,7 @@ import {
   createSyncResult,
 } from "../sync-metrics";
 import { sleep } from "../../utils/sleep";
+import { findActivityIndex } from "./activity-match";
 import { formatSyncLogLine } from "./sync-log";
 import { formatError } from "../../utils/format-error";
 
@@ -282,8 +283,9 @@ export async function syncRecentActivities(
 
         // In intelligent mode, check if we've found our last known activity
         if (intelligent && mostRecentDbActivityId) {
-          const foundIndex = jellyfinActivities.findIndex(
-            (activity) => activity.Id === mostRecentDbActivityId
+          const foundIndex = findActivityIndex(
+            jellyfinActivities,
+            mostRecentDbActivityId
           );
 
           if (foundIndex >= 0) {
@@ -503,7 +505,7 @@ async function processActivitiesPage(
   const errors: string[] = [];
 
   try {
-    const allIds = jellyfinActivities.map((a) => a.Id);
+    const allIds = jellyfinActivities.map((a) => String(a.Id));
 
     // 1. Bulk check which activities already exist
     const existingRows = await db
@@ -539,7 +541,7 @@ async function processActivitiesPage(
 
     // 3. Build all activity records and bulk upsert
     const activityValues: NewActivity[] = jellyfinActivities.map((a) => ({
-      id: a.Id,
+      id: String(a.Id),
       name: a.Name,
       shortOverview: a.ShortOverview || null,
       type: a.Type,

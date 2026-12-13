@@ -228,7 +228,8 @@ export interface JellyfinBaseItemDto {
 }
 
 export interface JellyfinActivity {
-  Id: string;
+  // Jellyfin returns ActivityLogEntry.Id as an integer
+  Id: number | string;
   Name: string;
   ShortOverview?: string;
   Type: string;
