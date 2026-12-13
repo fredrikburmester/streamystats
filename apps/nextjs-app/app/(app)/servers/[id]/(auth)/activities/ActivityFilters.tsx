@@ -153,8 +153,8 @@ export function ActivityFilters({
           <Calendar
             mode="range"
             captionLayout="dropdown"
-            fromYear={2010}
-            toYear={new Date().getFullYear()}
+            startMonth={new Date(2010, 0)}
+            endMonth={new Date(new Date().getFullYear(), 11)}
             selected={dateRange}
             onSelect={handleDateRangeSelect}
             numberOfMonths={2}

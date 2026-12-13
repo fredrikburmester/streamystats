@@ -191,13 +191,13 @@ export function TranscodingFilters({
               <Calendar
                 mode="range"
                 captionLayout="dropdown"
-                fromYear={2010}
-                toYear={new Date().getFullYear()}
+                startMonth={new Date(2010, 0)}
+                endMonth={new Date(new Date().getFullYear(), 11)}
                 numberOfMonths={2}
                 defaultMonth={range?.from || new Date()}
                 selected={range}
                 onSelect={handleDateSelect}
-                initialFocus
+                autoFocus
                 disabled={disableFutureDays}
               />
               <div className="flex items-center justify-end gap-2 p-3 border-t">
