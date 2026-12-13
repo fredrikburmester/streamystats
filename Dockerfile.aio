@@ -108,7 +108,7 @@ COPY --from=nextjs-builder /app/apps/nextjs-app/.next/static ./apps/nextjs-app/.
 COPY --from=nextjs-builder /app/apps/nextjs-app/public ./apps/nextjs-app/public
 
 # Create directories
-RUN mkdir -p /var/log/supervisor /app/scripts
+RUN mkdir -p /var/log/supervisor /app/scripts /app/apps/nextjs-app/.next/cache/images
 
 # Copy configuration and scripts
 COPY docker/aio/supervisord.conf /etc/supervisor/conf.d/streamystats.conf

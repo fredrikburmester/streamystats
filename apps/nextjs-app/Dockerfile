@@ -71,6 +71,10 @@ COPY --from=nextjs-builder --chown=nextjs:nodejs /app/apps/nextjs-app/.next/stan
 COPY --from=nextjs-builder --chown=nextjs:nodejs /app/apps/nextjs-app/.next/static ./apps/nextjs-app/.next/static
 COPY --from=nextjs-builder --chown=nextjs:nodejs /app/apps/nextjs-app/public ./apps/nextjs-app/public
 
+# Exists in the image so a fresh volume mounted here takes the nextjs owner
+RUN mkdir -p /app/apps/nextjs-app/.next/cache/images && \
+  chown -R nextjs:nodejs /app/apps/nextjs-app/.next/cache
+
 USER nextjs
 
 EXPOSE 3000
