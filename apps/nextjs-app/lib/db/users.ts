@@ -25,6 +25,7 @@ import {
 import { getStatisticsExclusions } from "./exclusions";
 import { isBetterDisplayName, normalizeGenre } from "./genres";
 import { getServer } from "./server";
+import { emptyUserWatchStats, mergeUserWatchStats } from "./user-watch-stats";
 
 interface JellyfinUser {
   Id: string;
@@ -718,63 +719,114 @@ export const getUserWatchStats = async ({
     throw new Error("userId is required for getUserWatchStats");
   }
 
-  const [totalWatchTime, userSessions] = await Promise.all([
-    getTotalWatchTime({ serverId, userId }),
-    db
-      .select({
-        playDuration: sessions.playDuration,
-        startTime: sessions.startTime,
-      })
-      .from(sessions)
-      .where(
-        and(
-          eq(sessions.userId, userId),
-          eq(sessions.serverId, Number(serverId)),
-        ),
-      )
-      .orderBy(sessions.startTime),
-  ]);
+  const statsByUser = await getWatchStatsByUser({ serverId, userId });
+  return statsByUser.get(userId) ?? emptyUserWatchStats();
+};
 
-  // Calculate longest streak (consecutive days with activity)
-  let longestStreak = 0;
-  let currentStreak = 0;
-  let lastDate: string | null = null;
+/**
+ * Watch stats for every user of a server (or one user) in two set-based
+ * queries, instead of a total-watch-time query plus a fetch of each user's
+ * whole session history per user.
+ *
+ * Semantics match the old per-user code: watch time honours the statistics
+ * exclusions, plays count sessions with a positive play duration, and the
+ * longest streak counts consecutive UTC days with such a session.
+ */
+const getWatchStatsByUser = async ({
+  serverId,
+  userId,
+}: {
+  serverId: string | number;
+  userId?: string;
+}): Promise<Map<string, UserWatchStats>> => {
+  const id = Number(serverId);
+  const { userExclusion, itemLibraryExclusion } =
+    await getStatisticsExclusions(id);
 
-  for (const session of userSessions) {
-    if (session.startTime && session.playDuration && session.playDuration > 0) {
-      const currentDate = session.startTime.toISOString().split("T")[0];
-
-      if (lastDate) {
-        const daysDiff = Math.floor(
-          (new Date(currentDate).getTime() - new Date(lastDate).getTime()) /
-            (1000 * 60 * 60 * 24),
-        );
-
-        if (daysDiff === 1) {
-          currentStreak++;
-        } else if (daysDiff > 1) {
-          longestStreak = Math.max(longestStreak, currentStreak);
-          currentStreak = 1;
-        }
-        // If daysDiff === 0, we're still on the same day, don't change streak
-      } else {
-        currentStreak = 1;
-      }
-
-      lastDate = currentDate;
-    }
+  const watchTimeConditions: SQL[] = [eq(sessions.serverId, id)];
+  if (userId !== undefined) {
+    watchTimeConditions.push(eq(sessions.userId, userId));
+  }
+  if (userExclusion) {
+    watchTimeConditions.push(userExclusion);
+  }
+  if (itemLibraryExclusion) {
+    watchTimeConditions.push(itemLibraryExclusion);
   }
 
-  longestStreak = Math.max(longestStreak, currentStreak);
+  const userFilter =
+    userId !== undefined ? sql`AND s.user_id = ${userId}` : sql``;
 
-  return {
-    total_watch_time: totalWatchTime,
-    total_plays: userSessions.filter(
-      (s: { playDuration: number | null }) =>
-        s.playDuration && s.playDuration > 0,
-    ).length,
-    longest_streak: longestStreak, // Return the number of days directly
-  };
+  const [watchTimeRows, activityRows] = await Promise.all([
+    db
+      .select({
+        userId: sessions.userId,
+        totalWatchTime: sum(sessions.playDuration),
+      })
+      .from(sessions)
+      .leftJoin(
+        items,
+        and(
+          eq(sessions.itemId, items.id),
+          eq(sessions.serverId, items.serverId),
+        ),
+      )
+      .where(and(...watchTimeConditions))
+      .groupBy(sessions.userId),
+    db.execute<{
+      user_id: string;
+      total_plays: number | string;
+      longest_streak: number | string | null;
+    }>(sql`
+      WITH played AS (
+        SELECT s.user_id, s.start_time
+        FROM sessions s
+        WHERE s.server_id = ${id}
+          AND s.play_duration > 0
+          AND s.user_id IS NOT NULL
+          ${userFilter}
+      ),
+      days AS (
+        SELECT DISTINCT user_id, (start_time AT TIME ZONE 'UTC')::date AS day
+        FROM played
+        WHERE start_time IS NOT NULL
+      ),
+      islands AS (
+        SELECT user_id,
+          day - (ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day))::int AS island
+        FROM days
+      ),
+      streaks AS (
+        SELECT user_id, MAX(island_days) AS longest_streak
+        FROM (
+          SELECT user_id, island, COUNT(*) AS island_days
+          FROM islands
+          GROUP BY user_id, island
+        ) runs
+        GROUP BY user_id
+      ),
+      plays AS (
+        SELECT user_id, COUNT(*) AS total_plays
+        FROM played
+        GROUP BY user_id
+      )
+      SELECT plays.user_id, plays.total_plays, streaks.longest_streak
+      FROM plays
+      LEFT JOIN streaks ON streaks.user_id = plays.user_id
+    `),
+  ]);
+
+  return mergeUserWatchStats({
+    watchTime: watchTimeRows.map((row) => ({
+      userId: row.userId,
+      totalWatchTime: Number(row.totalWatchTime || 0),
+    })),
+    activity: Array.from(activityRows, (row) => ({
+      userId: row.user_id,
+      totalPlays: Number(row.total_plays || 0),
+      longestStreak: Number(row.longest_streak || 0),
+    })),
+  });
 };
 
 export const getUsersWithStats = async ({
@@ -782,19 +834,19 @@ export const getUsersWithStats = async ({
 }: {
   serverId: string | number;
 }): Promise<UserWithStats[]> => {
-  const users = await getUsers({ serverId });
+  const [allUsers, statsByUser] = await Promise.all([
+    getUsers({ serverId }),
+    getWatchStatsByUser({ serverId }),
+  ]);
 
-  // Get watch stats for all users in parallel
-  const userStatsPromises = users.map(async (user) => {
-    const watchStats = await getUserWatchStats({ serverId, userId: user.id });
+  return allUsers.map((user) => {
+    const watchStats = statsByUser.get(user.id) ?? emptyUserWatchStats();
     return {
       ...user,
       watch_stats: watchStats,
       longest_streak: watchStats.longest_streak,
     };
   });
-
-  return Promise.all(userStatsPromises);
 };
 
 export interface GenreStat {
