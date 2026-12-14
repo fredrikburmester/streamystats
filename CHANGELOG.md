@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.23.0](https://github.com/fredrikburmester/streamystats/compare/v2.22.3...v2.23.0) (2026-12-13)
+
+
+### Features
+
+* **chat:** add date range to most watched tools ([#647](https://github.com/fredrikburmester/streamystats/issues/647)) ([5ccb839](https://github.com/fredrikburmester/streamystats/commit/5ccb839bbae9ddc6ab980b364502fed3a345a728))
+
+
+### Bug Fixes
+
+* avoid hydration mismatches and skip image requests for removed items ([#655](https://github.com/fredrikburmester/streamystats/issues/655)) ([f6702a8](https://github.com/fredrikburmester/streamystats/commit/f6702a887c9b9d1895a794135ba42523ffd270ec))
+* **job-server:** update job result rows instead of leaving stale processing entries ([#648](https://github.com/fredrikburmester/streamystats/issues/648)) ([d4bf261](https://github.com/fredrikburmester/streamystats/commit/d4bf2618cd5d4c897ee22272ef3c16b67114219e))
+
+
+### Performance Improvements
+
+* compute user stats in one query and memoize session lookups per request ([#654](https://github.com/fredrikburmester/streamystats/issues/654)) ([fb296d3](https://github.com/fredrikburmester/streamystats/commit/fb296d328a8d3efdd6b45e4e49d614e26a5e4416))
+* keep optimized images across container updates ([#653](https://github.com/fredrikburmester/streamystats/issues/653)) ([4244282](https://github.com/fredrikburmester/streamystats/commit/4244282acf57e37cc6a341a0b91250d313ccceb5))
+* stop sending embeddings and raw item data to the client ([#649](https://github.com/fredrikburmester/streamystats/issues/649)) ([c193e57](https://github.com/fredrikburmester/streamystats/commit/c193e571c8a2b6a2f55a993cf1eb803c2b8eaa5d))
+
 ## [2.22.3](https://github.com/fredrikburmester/streamystats/compare/v2.22.2...v2.22.3) (2026-11-13)
 
 
