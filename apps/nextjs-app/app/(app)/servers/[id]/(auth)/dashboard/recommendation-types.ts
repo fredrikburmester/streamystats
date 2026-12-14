@@ -29,8 +29,4 @@ export type RecommendationCardItem = {
   deletedAt?: Date | string | null;
 };
 
-export type RecommendationListItem = {
-  item: RecommendationCardItem;
-  similarity: number;
-  basedOn: RecommendationCardItem[];
-};
+export type { RecommendationResult as RecommendationListItem } from "@/lib/db/recommendation-engine";

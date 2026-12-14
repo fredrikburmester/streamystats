@@ -8,6 +8,7 @@ import {
   hiddenRecommendations,
   servers,
   sessions,
+  userEmbeddings,
   userFingerprints,
   userMergeAudit,
   userMerges,
@@ -284,6 +285,7 @@ export async function mergeUsersPermanently({
         watchlists,
         hiddenRecommendations,
         anomalyEvents,
+        userEmbeddings,
         userFingerprints,
       ]) {
         await tx
@@ -404,6 +406,14 @@ export async function mergeUsersPermanently({
       await tx.execute(
         sql`UPDATE servers SET excluded_user_ids = array_remove(excluded_user_ids, ${source.id}) WHERE id = ${serverId}`,
       );
+      await tx
+        .delete(userEmbeddings)
+        .where(
+          and(
+            eq(userEmbeddings.serverId, serverId),
+            inArray(userEmbeddings.userId, [source.id, target.id]),
+          ),
+        );
       await tx
         .delete(users)
         .where(and(eq(users.serverId, serverId), eq(users.id, source.id)));

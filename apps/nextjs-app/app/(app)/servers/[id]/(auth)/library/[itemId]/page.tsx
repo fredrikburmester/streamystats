@@ -5,6 +5,7 @@ import {
   getItemDirectors,
   getItemWriters,
 } from "@/lib/db/actor-types";
+import { getItemAudience } from "@/lib/db/item-audience";
 import { getItemDetails, getSeasonsAndEpisodes } from "@/lib/db/items";
 import { getServer } from "@/lib/db/server";
 import type { SeriesRecommendationItem } from "@/lib/db/similar-series-statistics";
@@ -18,6 +19,7 @@ import { jellyfinHeaders } from "@/lib/jellyfin-auth";
 import { getInternalUrl } from "@/lib/server-url";
 import { getToken } from "@/lib/token";
 import { CastSection } from "./CastSection";
+import { ItemAudience } from "./ItemAudience";
 import { ItemHeader } from "./ItemHeader";
 import { ItemMetadata } from "./ItemMetadata";
 import { SeasonsAndEpisodes } from "./SeasonsAndEpisodes";
@@ -60,7 +62,7 @@ export default async function ItemDetailsPage({
 
   const [me, isAdmin, token, viewerUserId] = await Promise.all([
     getMe(),
-    isUserAdmin(),
+    isUserAdmin(server.id),
     getToken(),
     getViewerUserId(),
   ]);
@@ -79,10 +81,26 @@ export default async function ItemDetailsPage({
     redirect("/not-found");
   }
 
-  // Fetch played status from Jellyfin
-  const isPlayed = token
-    ? await getItemPlayedStatus(getInternalUrl(server), token, me.id, itemId)
-    : false;
+  const isTitle =
+    itemDetails.item.type === "Movie" || itemDetails.item.type === "Series";
+
+  const [isPlayed, audience] = await Promise.all([
+    token
+      ? getItemPlayedStatus(getInternalUrl(server), token, me.id, itemId)
+      : false,
+    // Admin-only: it shows how well the title fits other users' taste.
+    isAdmin && isTitle
+      ? getItemAudience({ serverId: server.id, itemId }).catch(
+          (error: unknown) => {
+            console.error(
+              `[item-audience] itemId=${itemId} action=loadFailed`,
+              error,
+            );
+            return [];
+          },
+        )
+      : [],
+  ]);
 
   // Get similar items based on the specific item (not user-based)
   let similarItems: Array<RecommendationItem | SeriesRecommendationItem> = [];
@@ -132,6 +150,7 @@ export default async function ItemDetailsPage({
           serverId={id}
           itemId={itemId}
         />
+        <ItemAudience audience={audience} serverId={server.id} />
         {(itemDetails.item.type === "Movie" ||
           itemDetails.item.type === "Series") && (
           <CastSection

@@ -14,6 +14,7 @@ import { sleep } from "../utils/sleep";
 import { TIMEOUT_CONFIG } from "./config";
 import { isUnsupportedDimensionsParamError } from "./embedding-errors";
 import { logJobResult } from "./job-logger";
+import { toPgVectorLiteral } from "@streamystats/database/vector";
 
 // Embedding configuration passed from job data
 interface EmbeddingConfig {
@@ -144,9 +145,6 @@ function getOpenAIErrorInfo(error: unknown): {
   };
 }
 
-function toPgVectorLiteral(value: number[]): string {
-  return `[${value.join(",")}]`;
-}
 
 /**
  * Check if stop has been requested for a server.

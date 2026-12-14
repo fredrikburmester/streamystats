@@ -1,16 +1,15 @@
 import { getMergedUserTarget, type Server } from "@streamystats/database";
 import type { NextRequest } from "next/server";
 import { authenticateMediaBrowserForServer } from "@/lib/api-auth";
+import { getBecauseYouWatched } from "@/lib/db/because-you-watched";
+import { getStatisticsExclusions } from "@/lib/db/exclusions";
+import type { RecommendationCardItem } from "@/lib/db/recommendation-card";
 import {
   hasServerIdentifier,
   parseServerIdentifier,
   resolveServer,
   type ServerIdentifier,
 } from "@/lib/db/server-resolver";
-import {
-  getSimilarSeries,
-  type SeriesRecommendationItem,
-} from "@/lib/db/similar-series-statistics";
 import {
   getSimilarStatistics,
   type RecommendationItem,
@@ -133,8 +132,9 @@ function getRecommendationReason(args: {
   };
 }): string {
   const { recommendation } = args;
+  // Taste-profile recommendations come from all of the history, not single items.
   if (!recommendation.basedOn || recommendation.basedOn.length === 0) {
-    return "Popular on this server";
+    return "Matches your taste profile";
   }
 
   const baseNames = recommendation.basedOn.slice(0, 3).map((b) => b.name);
@@ -266,37 +266,79 @@ function parseQueryParams(searchParams: URLSearchParams):
   };
 }
 
+async function explainRecommendations({
+  server,
+  user,
+  viewerUserId,
+  itemIds,
+  timeWindow,
+}: {
+  server: Server;
+  user: ApiUser;
+  viewerUserId: string | null;
+  itemIds: string[];
+  timeWindow: { start?: Date; end?: Date };
+}): Promise<Map<string, RecommendationCardItem[]>> {
+  try {
+    const { itemLibraryExclusion } = await getStatisticsExclusions(
+      server.id,
+      viewerUserId ?? undefined,
+    );
+    return await getBecauseYouWatched({
+      serverId: server.id,
+      userId: user.id,
+      itemIds,
+      timeWindow,
+      libraryExclusion: itemLibraryExclusion,
+    });
+  } catch (error) {
+    // The explanation is extra; the recommendations are still worth returning without it.
+    console.error(
+      `[recommendations-api] userId=${user.id} action=basedOnFailed`,
+      error,
+    );
+    return new Map();
+  }
+}
+
 async function buildRecommendationsResponse(args: {
   server: Server;
   user: ApiUser;
+  viewerUserId: string | null;
   params: Omit<ResolvedParams, "serverId" | "serverName">;
   timeWindow: { start?: Date; end?: Date };
 }) {
-  const { server, user, params, timeWindow } = args;
+  const { server, user, viewerUserId, params, timeWindow } = args;
 
   const fetchLimit = Math.min(200, Math.max(params.limit * 4, params.limit));
 
   // Fetch from appropriate sources based on type
   let movieResults: RecommendationItem[] = [];
-  let seriesResults: SeriesRecommendationItem[] = [];
+  let seriesResults: RecommendationItem[] = [];
 
   if (params.type === "Movie" || params.type === "all") {
     movieResults = await getSimilarStatistics({
       serverId: server.id,
       userId: user.id,
       limit: fetchLimit,
-      timeWindow: {
-        start: timeWindow.start,
-        end: timeWindow.end,
-      },
+      type: "Movie",
+      viewerUserId,
+      timeWindow,
+      // Explained below, only for the items that make the cut.
+      includeBasedOn: false,
     });
   }
 
   if (params.type === "Series" || params.type === "all") {
-    seriesResults = await getSimilarSeries({
+    seriesResults = await getSimilarStatistics({
       serverId: server.id,
       userId: user.id,
       limit: fetchLimit,
+      type: "Series",
+      viewerUserId,
+      timeWindow,
+      // Explained below, only for the items that make the cut.
+      includeBasedOn: false,
     });
   }
 
@@ -329,12 +371,24 @@ async function buildRecommendationsResponse(args: {
     return { data: idsResponse };
   }
 
+  const basedOnByItem =
+    params.includeBasedOn || params.includeReasons
+      ? await explainRecommendations({
+          server,
+          user,
+          viewerUserId,
+          itemIds: limitedResults.map((r) => r.item.id),
+          timeWindow,
+        })
+      : new Map<string, RecommendationCardItem[]>();
+
   // Full format (default)
   const data = limitedResults.map((r) => {
+    const basedOn = basedOnByItem.get(r.item.id) ?? [];
     const base = {
       item: r.item,
       similarity: r.similarity,
-      basedOn: params.includeBasedOn ? r.basedOn : [],
+      basedOn: params.includeBasedOn ? basedOn : [],
     };
 
     if (!params.includeReasons) return base;
@@ -347,7 +401,7 @@ async function buildRecommendationsResponse(args: {
             name: r.item.name,
             genres: r.item.genres ?? null,
           },
-          basedOn: (params.includeBasedOn ? r.basedOn : []).map((b) => ({
+          basedOn: basedOn.map((b) => ({
             name: b.name,
             genres: b.genres ?? null,
           })),
@@ -406,6 +460,7 @@ export async function GET(request: NextRequest) {
   const payload = await buildRecommendationsResponse({
     server,
     user: targetUser,
+    viewerUserId: session.isAdmin ? null : session.id,
     params: parsed.params,
     timeWindow: parsed.timeWindow,
   });
@@ -470,6 +525,7 @@ export async function POST(request: NextRequest) {
   const payload = await buildRecommendationsResponse({
     server,
     user: { id: auth.user.id, name: auth.user.name },
+    viewerUserId: auth.user.isAdmin ? null : auth.user.id,
     params: parsed.params,
     timeWindow: parsed.timeWindow,
   });

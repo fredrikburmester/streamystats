@@ -10,6 +10,7 @@ import {
   startEmbedding as startEmbeddingDb,
   stopEmbedding as stopEmbeddingDb,
   toggleAutoEmbeddings as toggleAutoEmbeddingsDb,
+  triggerUserEmbeddingsSync as triggerUserEmbeddingsSyncDb,
 } from "@/lib/db/server";
 import { isUserAdmin } from "@/lib/db/users";
 
@@ -69,4 +70,12 @@ export async function getEmbeddingProgressAction(
     throw new Error("Admin privileges required");
   }
   return await getEmbeddingProgressDb({ serverId });
+}
+
+export async function triggerUserEmbeddingsSyncAction(serverId: number) {
+  const isAdmin = await isUserAdmin(serverId);
+  if (!isAdmin) {
+    throw new Error("Admin privileges required");
+  }
+  return await triggerUserEmbeddingsSyncDb({ serverId });
 }
