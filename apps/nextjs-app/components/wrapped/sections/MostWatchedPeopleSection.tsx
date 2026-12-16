@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import type { PersonStats } from "@/lib/db/wrapped";
+import { getInternalUrl } from "@/lib/server-url";
 import type { ServerPublic } from "@/lib/types";
 import { getJellyfinImageUrl } from "@/lib/utils";
 import { Highlight, SectionHeader, SubsectionHeader, Tagline } from "./shared";
@@ -35,7 +36,7 @@ function PersonCard({
   delay,
 }: PersonCardProps) {
   const imageUrl = getJellyfinImageUrl(
-    server.url,
+    getInternalUrl(server),
     person.id,
     person.primaryImageTag,
     { width: 200, height: 300 },

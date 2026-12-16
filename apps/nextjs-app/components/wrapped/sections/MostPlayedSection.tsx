@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import type { ItemWithStats } from "@/lib/db/wrapped";
+import { getInternalUrl } from "@/lib/server-url";
 import type { ServerPublic } from "@/lib/types";
 import { formatDuration, getJellyfinImageUrl } from "@/lib/utils";
 import { Highlight, SectionDescription, Tagline } from "./shared";
@@ -117,7 +118,7 @@ interface PosterCardProps {
 
 function PosterCard({ item, rank, server, serverId, index }: PosterCardProps) {
   const imageUrl = getJellyfinImageUrl(
-    server.url,
+    getInternalUrl(server),
     item.id,
     item.primaryImageTag,
     {
@@ -185,14 +186,14 @@ export function MostPlayedSection({
   const topItem = items[0];
   const restItems = items.slice(1, 10);
   const topImageUrl = getJellyfinImageUrl(
-    server.url,
+    getInternalUrl(server),
     topItem.id,
     topItem.primaryImageTag,
     { width: 600, height: 900 },
   );
   const topBackdropTag = topItem.backdropImageTags?.[0] ?? null;
   const topBackdropUrl = topBackdropTag
-    ? `${server.url}/Items/${topItem.id}/Images/Backdrop?fillHeight=720&fillWidth=1280&quality=90&tag=${topBackdropTag}`
+    ? `${getInternalUrl(server)}/Items/${topItem.id}/Images/Backdrop?fillHeight=720&fillWidth=1280&quality=90&tag=${topBackdropTag}`
     : null;
 
   return (
