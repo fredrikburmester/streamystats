@@ -119,7 +119,9 @@ export function ReconnectForm({
             <AlertTitle>Administrator Credentials Required</AlertTitle>
             <AlertDescription>
               To update server connection settings, you must authenticate with
-              an administrator account on the new Jellyfin server.
+              an administrator account on the new Jellyfin server. If you are
+              not signed in to Streamystats as an administrator, use the API key
+              it already has.
             </AlertDescription>
           </Alert>
 
