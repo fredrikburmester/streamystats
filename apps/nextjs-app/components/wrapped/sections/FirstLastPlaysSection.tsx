@@ -4,6 +4,7 @@ import { Calendar, Play } from "lucide-react";
 import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
+import { getInternalUrl } from "@/lib/server-url";
 import type { ServerPublic } from "@/lib/types";
 import { getJellyfinImageUrl } from "@/lib/utils";
 import { useServerTimezone } from "@/providers/ServerTimezoneProvider";
@@ -117,14 +118,14 @@ export function FirstLastPlaysSection({
 
   const firstImageUrl = firstWatch
     ? getJellyfinImageUrl(
-        server.url,
+        getInternalUrl(server),
         firstWatch.itemId,
         firstWatch.primaryImageTag,
       )
     : null;
   const lastImageUrl = lastWatch
     ? getJellyfinImageUrl(
-        server.url,
+        getInternalUrl(server),
         lastWatch.itemId,
         lastWatch.primaryImageTag,
       )

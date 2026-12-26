@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import type { RewatchStats } from "@/lib/db/wrapped";
+import { getInternalUrl } from "@/lib/server-url";
 import type { ServerPublic } from "@/lib/types";
 import { getJellyfinImageUrl } from "@/lib/utils";
 import {
@@ -88,7 +89,7 @@ export function RewatchSection({
             <div className="grid grid-cols-3 md:grid-cols-5 gap-4 md:gap-6">
               {topRewatched.map((item, index) => {
                 const imageUrl = getJellyfinImageUrl(
-                  server.url,
+                  getInternalUrl(server),
                   item.itemId,
                   item.primaryImageTag,
                 );
