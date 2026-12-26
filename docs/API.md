@@ -280,7 +280,7 @@ curl "https://streamystats.example.com/api/search?q=star%20wars&format=ids&limit
 
 ### GET /api/recommendations
 
-Get personalized recommendations for the authenticated user.
+Get personalized recommendations for the authenticated user. Results come from the user's taste profile, a weighted average of the embeddings of everything they watched, so they need item embeddings and the User Embeddings Sync job.
 
 #### Query Parameters
 
@@ -289,9 +289,11 @@ Get personalized recommendations for the authenticated user.
 | `serverId` | | **Yes** | - | Server identifier (see [Server Identification](#server-identification)) |
 | `limit` | integer | No | 20 | Max results (1-100) |
 | `type` | string | No | `all` | Filter: `Movie`, `Series`, or `all` |
-| `range` | string | No | `all` | Time range: `7d`, `30d`, `90d`, `thisMonth`, `all` |
+| `range` | string | No | `all` | Watch history to build the profile from: `7d`, `30d`, `90d`, `thisMonth`, `all`. `all` uses the pre-computed profile; the others build one from the sessions that started in the range |
+| `start` | string | No | - | ISO timestamp; with `end`, a custom range instead of `range` |
+| `end` | string | No | - | ISO timestamp; with `start`, a custom range instead of `range` |
 | `format` | string | No | `full` | Response format: `full` or `ids` |
-| `includeBasedOn` | boolean | No | true | Include source items |
+| `includeBasedOn` | boolean | No | true | Return up to three similar watched titles in `basedOn`. Each requires at least 20 minutes of playback in the selected range. Episodes count toward their series. |
 | `includeReasons` | boolean | No | true | Include recommendation reasons |
 | `targetUserId` | string | No | - | Admin only: get recommendations for another user |
 

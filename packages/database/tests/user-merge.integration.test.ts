@@ -41,6 +41,7 @@ describe.skipIf(!url)("permanent user merge (PostgreSQL)", () => {
     activities,
     anomalyEvents,
     userFingerprints,
+    userEmbeddings,
     userMerges,
     userMergeAudit,
   } = schema;
@@ -212,8 +213,23 @@ describe.skipIf(!url)("permanent user merge (PostgreSQL)", () => {
     };
   }
   test("transfers every owned record and removes the source without elevating permissions", async () => {
+    await database.insert(userEmbeddings).values(
+      [sourceId, targetId].map((userId) => ({
+        userId,
+        serverId,
+        embedding: [1, 0, 0],
+        itemCount: 3,
+        lastCalculatedAt: new Date(),
+      })),
+    );
     const req = await request();
     const result = await mergeUsersPermanently(req);
+    expect(
+      await database
+        .select()
+        .from(userEmbeddings)
+        .where(eq(userEmbeddings.serverId, serverId)),
+    ).toHaveLength(0);
     expect(result.transferred).toEqual({
       sessions: 2,
       activities: 1,

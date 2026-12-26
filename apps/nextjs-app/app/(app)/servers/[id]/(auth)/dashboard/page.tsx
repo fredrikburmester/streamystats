@@ -9,7 +9,6 @@ import {
 } from "@/lib/db/recently-added";
 import { getSeasonalRecommendations } from "@/lib/db/seasonal-recommendations";
 import { getServer } from "@/lib/db/server";
-import { getSimilarSeries } from "@/lib/db/similar-series-statistics";
 import { getSimilarStatistics } from "@/lib/db/similar-statistics";
 import { getMostWatchedItems } from "@/lib/db/statistics";
 import { getMe, getViewerUserId, isUserAdmin } from "@/lib/db/users";
@@ -68,25 +67,27 @@ async function GeneralStats({ server }: { server: ServerPublic }) {
     getViewerUserId(),
   ]);
 
-  const [
-    similarData,
-    similarSeriesData,
-    data,
-    seasonalData,
-    recentlyAddedMovies,
-    recentlyAddedSeries,
-  ] = await Promise.all([
-    getSimilarStatistics({ serverId: server.id, viewerUserId }),
-    getSimilarSeries({ serverId: server.id, viewerUserId }),
-    getMostWatchedItems({
+  // Start both rows alongside the other stats, but stream each as it resolves.
+  const recommendations = (type: "Movie" | "Series") =>
+    getSimilarStatistics({
       serverId: server.id,
-      userId: isAdmin ? undefined : me?.id,
-      viewerUserId,
-    }),
-    getSeasonalRecommendations({ serverId: server.id, viewerUserId }),
-    getRecentlyAddedItems(server.id, "Movie", 20, 0, viewerUserId),
-    getRecentlyAddedSeriesWithEpisodes(server.id, 7, 20, 0, viewerUserId),
-  ]);
+      type,
+      viewerUserId: viewerUserId ?? null,
+    });
+  const movies = recommendations("Movie");
+  const series = recommendations("Series");
+
+  const [data, seasonalData, recentlyAddedMovies, recentlyAddedSeries] =
+    await Promise.all([
+      getMostWatchedItems({
+        serverId: server.id,
+        userId: isAdmin ? undefined : me?.id,
+        viewerUserId,
+      }),
+      getSeasonalRecommendations({ serverId: server.id, viewerUserId }),
+      getRecentlyAddedItems(server.id, "Movie", 20, 0, viewerUserId),
+      getRecentlyAddedSeriesWithEpisodes(server.id, 7, 20, 0, viewerUserId),
+    ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -109,14 +110,42 @@ async function GeneralStats({ server }: { server: ServerPublic }) {
           userId={me.id}
         />
       )}
-      {similarData.length > 0 && (
-        <SimilarMovieStatistics data={similarData} server={server} />
-      )}
-      {similarSeriesData.length > 0 && (
-        <SimilarSeriesStatistics data={similarSeriesData} server={server} />
-      )}
+      <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+        <RecommendationRow
+          results={movies}
+          type="Movie"
+          server={server}
+          viewerUserId={viewerUserId ?? null}
+        />
+      </Suspense>
+      <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+        <RecommendationRow
+          results={series}
+          type="Series"
+          server={server}
+          viewerUserId={viewerUserId ?? null}
+        />
+      </Suspense>
       <MostWatchedItems data={data} server={server} />
       {isAdmin ? <UserLeaderboard server={server} /> : null}
     </div>
   );
+}
+
+async function RecommendationRow({
+  results,
+  type,
+  server,
+  viewerUserId,
+}: {
+  results: ReturnType<typeof getSimilarStatistics>;
+  type: "Movie" | "Series";
+  server: ServerPublic;
+  viewerUserId: string | null;
+}) {
+  const data = await results;
+  if (!data.length) return null;
+  const Row =
+    type === "Movie" ? SimilarMovieStatistics : SimilarSeriesStatistics;
+  return <Row data={data} server={server} viewerUserId={viewerUserId} />;
 }

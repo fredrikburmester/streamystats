@@ -1,7 +1,9 @@
 import {
   db,
+  items,
   servers,
   serverJobConfigurations,
+  userEmbeddings,
   getDefaultCron,
   isCronJob,
   type JobKey,
@@ -84,6 +86,11 @@ const SCHEDULER_JOB_CONFIG: Record<JobKey, {
     buildData: (serverId) => ({ serverId }),
     sendOptions: SEND_OPTIONS.MEDIUM,
   },
+  "user-embeddings-sync": {
+    pgBossName: "calculate-user-embeddings",
+    buildData: (serverId) => ({ serverId }),
+    sendOptions: SEND_OPTIONS.MEDIUM,
+  },
   "deleted-items-cleanup": null,
   "job-cleanup": null,
   "old-job-cleanup": null,
@@ -156,6 +163,8 @@ class SyncScheduler {
       console.log("[scheduler] trigger=startup-full-sync");
       await this.triggerFullSync();
     }
+
+    await this.triggerMissingUserEmbeddings();
 
     this.enabled = true;
 
@@ -529,6 +538,47 @@ class SyncScheduler {
   }
 
   /**
+   * Rebuild taste profiles for servers that have item embeddings but no
+   * profiles. Migrations and embedding resets clear user_embeddings, and
+   * waiting for the daily schedule leaves recommendations empty until then.
+   */
+  private async triggerMissingUserEmbeddings(): Promise<void> {
+    try {
+      const serversMissingProfiles = await db
+        .select({ id: servers.id })
+        .from(servers)
+        .where(
+          and(
+            sql`EXISTS (SELECT 1 FROM ${items} WHERE ${items.serverId} = ${servers.id} AND ${items.embedding} IS NOT NULL)`,
+            sql`NOT EXISTS (SELECT 1 FROM ${userEmbeddings} WHERE ${userEmbeddings.serverId} = ${servers.id})`
+          )
+        );
+
+      if (serversMissingProfiles.length === 0) {
+        console.log(
+          "[scheduler] trigger=user-embeddings-backfill status=skipped reason=profiles-present"
+        );
+        return;
+      }
+
+      for (const server of serversMissingProfiles) {
+        if (!this.isJobEnabledForServer(server.id, "user-embeddings-sync")) {
+          continue;
+        }
+        console.log(
+          `[scheduler] trigger=user-embeddings-backfill serverId=${server.id}`
+        );
+        await this.triggerServerUserEmbeddingsSync(server.id);
+      }
+    } catch (error) {
+      console.error(
+        "[scheduler] trigger=user-embeddings-backfill status=error",
+        error
+      );
+    }
+  }
+
+  /**
    * Trigger full sync for all active servers
    */
   private async triggerFullSync(): Promise<void> {
@@ -859,6 +909,35 @@ class SyncScheduler {
     } catch (error) {
       console.error(
         `[scheduler] queued=geolocation-backfill serverId=${serverId} status=error`,
+        error
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Manually trigger user embeddings calculation for a specific server.
+   */
+  async triggerServerUserEmbeddingsSync(serverId: number): Promise<void> {
+    try {
+      const boss = await getJobQueue();
+
+      await boss.send(
+        "calculate-user-embeddings",
+        { serverId },
+        {
+          expireInSeconds: 3600,
+          retryLimit: 1,
+          retryDelay: 60,
+        }
+      );
+
+      console.log(
+        `[scheduler] queued=user-embeddings-sync serverId=${serverId}`
+      );
+    } catch (error) {
+      console.error(
+        `[scheduler] queued=user-embeddings-sync serverId=${serverId} status=error`,
         error
       );
       throw error;

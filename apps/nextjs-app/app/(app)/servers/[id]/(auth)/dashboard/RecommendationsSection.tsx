@@ -190,11 +190,7 @@ export function RecommendationsSection({
               <ScrollArea dir="ltr" className="w-full py-1">
                 <div className="flex gap-4 flex-nowrap px-4 w-max">
                   {items.map((recommendation) => {
-                    const {
-                      item,
-                      basedOn = [],
-                      similarity = 0,
-                    } = recommendation;
+                    const { item, basedOn, similarity = 0 } = recommendation;
 
                     return (
                       <div
@@ -284,8 +280,7 @@ export function RecommendationsSection({
                                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                   <Link2 className="h-2.5 w-2.5" />
                                   <span className="font-medium text-[10px]">
-                                    Based on{" "}
-                                    {basedOn.length === 1 ? "this" : "these"}:
+                                    Because you watched
                                   </span>
                                 </div>
                                 <div className="flex gap-1.5 overflow-x-auto pb-0.5">
