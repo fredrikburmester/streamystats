@@ -101,7 +101,7 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon, icons, metadata, and static assets
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|favicon.svg|favicon-96x96.png|icon.png|apple-touch-icon.*|web-app-manifest-|manifest.json|sql-js/.*).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|favicon.svg|favicon-96x96.png|icon.png|apple-icon.png|apple-touch-icon.*|web-app-manifest-|manifest.json|sql-js/.*).*)",
   ],
 };
 
