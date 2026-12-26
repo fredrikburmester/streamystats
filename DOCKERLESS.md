@@ -53,7 +53,7 @@ Cloning the source:
 ```bash
 git clone https://github.com/fredrikburmester/streamystats.git /opt/streamystats/src
 
-cd /opt/streamystats
+cd /opt/streamystats/src
 bun install --frozen-lockfile
 ```
 
@@ -97,8 +97,8 @@ Description=Streamystats is a statistics service for Jellyfin, providing analyti
 Requires=network-online.target
 #Requires=sssd.service
 
-BindsTo=postgresql@15-main.service
-After=postgresql@15-main.service
+BindsTo=postgresql@${PG_VER}-main.service
+After=postgresql@${PG_VER}-main.service
 
 [Service]
 EnvironmentFile=/opt/streamystats/etc/db.env
@@ -126,8 +126,8 @@ Requires=network-online.target
 Requires=jellyfin.service
 After=streamystats-db-migration.service
 
-BindsTo=postgresql@15-main.service
-After=postgresql@15-main.service
+BindsTo=postgresql@${PG_VER}-main.service
+After=postgresql@${PG_VER}-main.service
 
 [Service]
 EnvironmentFile=/opt/streamystats/etc/db.env
