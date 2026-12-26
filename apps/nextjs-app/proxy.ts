@@ -359,6 +359,8 @@ const validateJellyfinToken = async (
     if (
       error instanceof Error &&
       (error.name === "AbortError" ||
+        // Node reports network failures this way, with the code on `cause`
+        error.message === "fetch failed" ||
         error.message.includes("timeout") ||
         error.message.includes("connection") ||
         error.message.includes("ECONNREFUSED") ||
