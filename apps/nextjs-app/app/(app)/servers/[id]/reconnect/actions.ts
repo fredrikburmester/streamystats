@@ -3,10 +3,13 @@
 import { cookies } from "next/headers";
 import { z } from "zod/v4";
 import {
+  getServerWithSecrets,
   type UpdateServerConnectionResult,
   updateServerConnection,
 } from "@/lib/db/server";
+import { canUpdateConnection } from "@/lib/reconnect-access";
 import { shouldUseSecureCookies } from "@/lib/secure-cookies";
+import { getSession } from "@/lib/session";
 
 const updateConnectionSchema = z.object({
   serverId: z.number().int().positive(),
@@ -35,6 +38,25 @@ export const updateServerConnectionAction = async (input: {
 
     const { serverId, url, internalUrl, apiKey, username, password } =
       parsed.data;
+
+    const [session, server] = await Promise.all([
+      getSession(),
+      getServerWithSecrets({ serverId }),
+    ]);
+    if (
+      !canUpdateConnection({
+        session,
+        serverId,
+        storedApiKey: server?.apiKey,
+        submittedApiKey: apiKey,
+      })
+    ) {
+      return {
+        success: false,
+        message:
+          "Sign in as an administrator first, or use the API key Streamystats already has for this server.",
+      };
+    }
 
     const result = await updateServerConnection({
       serverId,

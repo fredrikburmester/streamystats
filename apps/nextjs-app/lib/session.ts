@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { getMergedUserTarget } from "@streamystats/database";
 
 import { type JWTPayload, jwtVerify, SignJWT } from "jose";
@@ -84,7 +84,6 @@ export async function getSession(): Promise<SessionUser | null> {
 // A page render calls getSession from many components; verifying the token
 // and checking for a user merge once per request is enough. React's cache
 // lasts for one server request, so a merge or sign-out shows on the next one.
-// It stays unexported, since a "use server" file may only export async functions.
 const readSession = cache(
   async (token: string): Promise<SessionUser | null> => {
     try {
