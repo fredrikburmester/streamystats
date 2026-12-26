@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.23.1](https://github.com/fredrikburmester/streamystats/compare/v2.23.0...v2.23.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* load session helpers as server-only and tighten static-asset matching ([#659](https://github.com/fredrikburmester/streamystats/issues/659)) ([3ada0ca](https://github.com/fredrikburmester/streamystats/commit/3ada0ca036bb5d556b74485e743aec9e9bb25922))
+
 ## [2.23.0](https://github.com/fredrikburmester/streamystats/compare/v2.22.3...v2.23.0) (2026-12-13)
 
 
