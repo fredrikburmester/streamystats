@@ -1,5 +1,3 @@
-"use server";
-
 import "server-only";
 
 import { db, items, sessions, type User, users } from "@streamystats/database";
@@ -17,7 +15,7 @@ import {
 import { cookies } from "next/headers";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
 import { getInternalUrl } from "../server-url";
-import { destroySession, getSession } from "../session";
+import { getSession } from "../session";
 import {
   mapWatchTimePerWeekDayByType,
   type WatchTimePerWeekDayByType,
@@ -461,10 +459,6 @@ export const getUserActivityPerDay = async ({
   }
 
   return activityMap;
-};
-
-export const logout = async (): Promise<void> => {
-  await destroySession();
 };
 
 /**

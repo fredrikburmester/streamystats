@@ -1,11 +1,11 @@
 "use client";
 
 import { Monitor } from "lucide-react";
+import type { SeriesRecommendationItem } from "@/lib/db/similar-series-statistics";
 import {
-  getSimilarSeries,
-  hideSeriesRecommendation,
-  type SeriesRecommendationItem,
-} from "@/lib/db/similar-series-statistics";
+  getSeriesRecommendationsAction,
+  hideSeriesRecommendationAction,
+} from "@/lib/recommendation-actions";
 import type { ServerPublic } from "@/lib/types";
 import { RecommendationsSection } from "./RecommendationsSection";
 
@@ -16,7 +16,7 @@ interface Props {
 
 export const SimilarSeriesStatistics = ({ data, server }: Props) => {
   const fetchNextPage = async (offset: number) => {
-    return getSimilarSeries({ serverId: server.id, offset });
+    return getSeriesRecommendationsAction({ serverId: server.id, offset });
   };
 
   return (
@@ -26,7 +26,7 @@ export const SimilarSeriesStatistics = ({ data, server }: Props) => {
       icon={Monitor}
       recommendations={data}
       server={server}
-      onHideRecommendation={hideSeriesRecommendation}
+      onHideRecommendation={hideSeriesRecommendationAction}
       emptyMessage="No series recommendations available yet"
       fetchNextPage={fetchNextPage}
     />

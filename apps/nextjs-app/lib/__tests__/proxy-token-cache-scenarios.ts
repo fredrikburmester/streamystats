@@ -85,3 +85,24 @@ liveTokens.add("other");
 response = await proxy(request("other", true));
 assert.equal(response.headers.get("x-middleware-next"), "1");
 assert.equal(jellyfinCalls, 3);
+
+// A signed-in user can call server actions, but not cached query functions,
+// neither by header nor with the ID inside a form post.
+const actionId = "003537be8f56cc1082be789bc1ac046fe99c5e22";
+function post(headers: Record<string, string>) {
+  return new NextRequest("http://localhost/servers/1/dashboard", {
+    method: "POST",
+    headers: {
+      cookie: `streamystats-session=${session}; streamystats-token=live`,
+      ...headers,
+    },
+  });
+}
+response = await proxy(post({ "next-action": `40${actionId}` }));
+assert.equal(response.headers.get("x-middleware-next"), "1");
+response = await proxy(post({ "next-action": `c0${actionId}` }));
+assert.equal(response.status, 403);
+response = await proxy(
+  post({ "content-type": "multipart/form-data; boundary=x" }),
+);
+assert.equal(response.status, 403);

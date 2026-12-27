@@ -1,5 +1,3 @@
-"use server";
-
 import "server-only";
 
 import {
@@ -190,6 +188,7 @@ async function searchUsers(
   serverId: number,
   query: string,
   limit: number = 5,
+  viewerUserId?: string,
 ): Promise<SearchResult[]> {
   const searchQuery = buildTsQuery(query);
   if (!searchQuery) return [];
@@ -209,6 +208,7 @@ async function searchUsers(
     .where(
       and(
         eq(users.serverId, serverId),
+        viewerUserId ? eq(users.id, viewerUserId) : undefined,
         or(
           sql`search_vector @@ plainto_tsquery('english', ${searchQuery})`,
           ilike(users.name, `%${query}%`),
@@ -338,6 +338,7 @@ async function searchSessions(
   serverId: number,
   query: string,
   limit: number = 5,
+  viewerUserId?: string,
 ): Promise<SearchResult[]> {
   const results = await db
     .select({
@@ -354,6 +355,7 @@ async function searchSessions(
     .where(
       and(
         eq(sessions.serverId, serverId),
+        viewerUserId ? eq(sessions.userId, viewerUserId) : undefined,
         or(
           ilike(sessions.itemName, `%${query}%`),
           ilike(sessions.seriesName, `%${query}%`),
@@ -452,7 +454,8 @@ async function searchActors(
 }
 
 /**
- * Global search across all entity types
+ * Global search across all entity types. With a viewerUserId, for anyone who
+ * is not an admin, it only finds that user's own account and history.
  */
 export async function globalSearch(
   serverId: number,
@@ -499,10 +502,11 @@ export async function globalSearch(
     actorResults,
   ] = await Promise.all([
     searchItems(serverId, query, itemLimit, viewerUserId),
-    searchUsers(serverId, query, userLimit),
+    searchUsers(serverId, query, userLimit, viewerUserId),
     searchWatchlists(serverId, query, userId, watchlistLimit),
-    searchActivities(serverId, query, activityLimit),
-    searchSessions(serverId, query, sessionLimit),
+    // The activity log holds everyone's sign-ins and IP addresses.
+    viewerUserId ? [] : searchActivities(serverId, query, activityLimit),
+    searchSessions(serverId, query, sessionLimit, viewerUserId),
     searchActors(serverId, query, actorLimit),
   ]);
 

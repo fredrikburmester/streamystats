@@ -1,5 +1,3 @@
-"use server";
-
 import { Clock, Database, FileUp } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Container } from "@/components/Container";

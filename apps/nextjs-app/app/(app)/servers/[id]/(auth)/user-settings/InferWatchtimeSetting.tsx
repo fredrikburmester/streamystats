@@ -23,7 +23,7 @@ import {
   resetUserInferWatchtimePreference,
   setUserInferWatchtimePreference,
 } from "@/lib/db/mark-watched";
-import { getMe } from "@/lib/db/users";
+import { getCurrentUserAction } from "@/lib/user-actions";
 
 interface InferWatchtimeSettingProps {
   serverId: number;
@@ -42,7 +42,7 @@ export function InferWatchtimeSetting({
   useEffect(() => {
     async function loadPreference() {
       try {
-        const me = await getMe();
+        const me = await getCurrentUserAction();
         if (!me) return;
 
         setUserId(me.id);

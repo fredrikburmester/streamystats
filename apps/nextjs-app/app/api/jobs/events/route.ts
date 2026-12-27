@@ -1,7 +1,7 @@
-import { requireSession } from "@/lib/api-auth";
+import { requireAdmin } from "@/lib/api-auth";
 
 export async function GET(request: Request) {
-  const auth = await requireSession();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
   const jobServerUrl =

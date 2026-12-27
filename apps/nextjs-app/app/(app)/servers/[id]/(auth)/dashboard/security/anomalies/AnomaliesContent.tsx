@@ -15,11 +15,11 @@ import { useSecurityEvents } from "@/hooks/useSecurityEvents";
 import type { AnomalyFilterParams } from "@/lib/anomaly-filters";
 import type { Anomaly } from "@/lib/db/locations";
 import {
-  resolveAllAnomalies,
-  resolveAnomaliesByIds,
-  resolveAnomaly,
-  unresolveAnomaly,
-} from "@/lib/db/locations";
+  resolveAllAnomaliesAction,
+  resolveAnomaliesByIdsAction,
+  resolveAnomalyAction,
+  unresolveAnomalyAction,
+} from "@/lib/security-actions";
 
 interface AnomaliesContentProps {
   serverId: number;
@@ -48,21 +48,21 @@ export function AnomaliesContent({
   useSecurityEvents(serverId);
 
   const handleResolve = async (anomalyId: number, note?: string) => {
-    await resolveAnomaly(serverId, anomalyId, { resolutionNote: note });
+    await resolveAnomalyAction(serverId, anomalyId, { resolutionNote: note });
     startTransition(() => {
       router.refresh();
     });
   };
 
   const handleUnresolve = async (anomalyId: number) => {
-    await unresolveAnomaly(serverId, anomalyId);
+    await unresolveAnomalyAction(serverId, anomalyId);
     startTransition(() => {
       router.refresh();
     });
   };
 
   const handleResolveAll = async () => {
-    await resolveAllAnomalies(serverId, { filters });
+    await resolveAllAnomaliesAction(serverId, filters);
     startTransition(() => {
       router.refresh();
     });
@@ -71,7 +71,7 @@ export function AnomaliesContent({
   const handleResolveAllOnPage = async () => {
     const unresolvedIds = anomalies.filter((a) => !a.resolved).map((a) => a.id);
     if (unresolvedIds.length === 0) return;
-    await resolveAnomaliesByIds(serverId, unresolvedIds);
+    await resolveAnomaliesByIdsAction(serverId, unresolvedIds);
     startTransition(() => {
       router.refresh();
     });

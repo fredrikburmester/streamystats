@@ -565,6 +565,7 @@ export const getHistoryByFilters = async ({
  */
 export const getUniqueDeviceNames = async (
   serverId: number,
+  userId?: string,
 ): Promise<string[]> => {
   const result = await db
     .selectDistinct({ deviceName: sessions.deviceName })
@@ -572,6 +573,7 @@ export const getUniqueDeviceNames = async (
     .where(
       and(
         eq(sessions.serverId, serverId),
+        userId ? eq(sessions.userId, userId) : undefined,
         isNotNull(sessions.deviceName),
         isNotNull(sessions.itemId),
       ),
@@ -588,6 +590,7 @@ export const getUniqueDeviceNames = async (
  */
 export const getUniqueClientNames = async (
   serverId: number,
+  userId?: string,
 ): Promise<string[]> => {
   const result = await db
     .selectDistinct({ clientName: sessions.clientName })
@@ -595,6 +598,7 @@ export const getUniqueClientNames = async (
     .where(
       and(
         eq(sessions.serverId, serverId),
+        userId ? eq(sessions.userId, userId) : undefined,
         isNotNull(sessions.clientName),
         isNotNull(sessions.itemId),
       ),
@@ -611,6 +615,7 @@ export const getUniqueClientNames = async (
  */
 export const getUniquePlayMethods = async (
   serverId: number,
+  userId?: string,
 ): Promise<string[]> => {
   const result = await db
     .selectDistinct({ playMethod: sessions.playMethod })
@@ -618,6 +623,7 @@ export const getUniquePlayMethods = async (
     .where(
       and(
         eq(sessions.serverId, serverId),
+        userId ? eq(sessions.userId, userId) : undefined,
         isNotNull(sessions.playMethod),
         isNotNull(sessions.itemId),
       ),

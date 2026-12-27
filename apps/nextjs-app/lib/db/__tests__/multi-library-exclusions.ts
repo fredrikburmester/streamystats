@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import {
+  activities,
   closeConnection,
   db,
   itemLibraries,
@@ -212,5 +213,36 @@ describe.skipIf(!testUrl)("exclusions for items in several libraries", () => {
         viewerUserId: restrictedId,
       }),
     ).toBeNull();
+  });
+
+  test("search only finds an ordinary user's own account and history", async () => {
+    await exclude([]);
+    await db.insert(activities).values({
+      id: `activity-${suffix}`,
+      serverId: server.id,
+      userId: viewerId,
+      name: "Viewer is online",
+      shortOverview: "IP address: 203.0.113.7",
+      type: "SessionStarted",
+      severity: "Information",
+      date: new Date("2026-01-01T12:00:00Z"),
+    });
+    const search = (userId: string, viewerUserId?: string) =>
+      globalSearch(server.id, "viewer", userId, {}, viewerUserId);
+
+    const asAdmin = await search(viewerId);
+    expect(asAdmin.users).toHaveLength(1);
+    expect(asAdmin.activities).toHaveLength(1);
+    expect(asAdmin.sessions).toHaveLength(3);
+
+    const asOther = await search(restrictedId, restrictedId);
+    expect(asOther.users).toEqual([]);
+    expect(asOther.activities).toEqual([]);
+    expect(asOther.sessions).toEqual([]);
+
+    const asSelf = await search(viewerId, viewerId);
+    expect(asSelf.users).toHaveLength(1);
+    expect(asSelf.activities).toEqual([]);
+    expect(asSelf.sessions).toHaveLength(3);
   });
 });
