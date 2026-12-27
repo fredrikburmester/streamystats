@@ -24,7 +24,10 @@ import type {
   LocationEntry,
   UserFingerprint,
 } from "@/lib/db/locations";
-import { resolveAnomaly, unresolveAnomaly } from "@/lib/db/locations";
+import {
+  resolveAnomalyAction,
+  unresolveAnomalyAction,
+} from "@/lib/security-actions";
 
 interface UserSecurityContentProps {
   serverId: number;
@@ -51,14 +54,14 @@ export function UserSecurityContent({
   const [_isPending, startTransition] = useTransition();
 
   const handleResolve = async (anomalyId: number, note?: string) => {
-    await resolveAnomaly(serverId, anomalyId, { resolutionNote: note });
+    await resolveAnomalyAction(serverId, anomalyId, { resolutionNote: note });
     startTransition(() => {
       router.refresh();
     });
   };
 
   const handleUnresolve = async (anomalyId: number) => {
-    await unresolveAnomaly(serverId, anomalyId);
+    await unresolveAnomalyAction(serverId, anomalyId);
     startTransition(() => {
       router.refresh();
     });

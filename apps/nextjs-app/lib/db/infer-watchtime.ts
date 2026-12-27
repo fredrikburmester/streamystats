@@ -19,6 +19,14 @@ export async function getInferredSessionCount(
   serverId: number,
   userId?: string,
 ): Promise<number> {
+  const session = await getSession();
+  if (
+    session?.serverId !== serverId ||
+    (!session.isAdmin && session.id !== userId)
+  ) {
+    return 0;
+  }
+
   const conditions = [
     eq(sessions.serverId, serverId),
     eq(sessions.isInferred, true),
@@ -46,7 +54,7 @@ export async function triggerInferWatchtime(
 ): Promise<{ success: boolean; message: string; jobId?: string }> {
   try {
     const session = await getSession();
-    if (!session) {
+    if (session?.serverId !== serverId) {
       return { success: false, message: "Not authenticated" };
     }
 
@@ -111,7 +119,7 @@ export async function triggerInferWatchtimeForAll(
 ): Promise<{ success: boolean; message: string; jobId?: string }> {
   try {
     const session = await getSession();
-    if (!session) {
+    if (session?.serverId !== serverId) {
       return { success: false, message: "Not authenticated" };
     }
 
@@ -175,7 +183,7 @@ export async function cleanupInferredSessions(
 ): Promise<{ success: boolean; message: string; deletedCount?: number }> {
   try {
     const session = await getSession();
-    if (!session) {
+    if (session?.serverId !== serverId) {
       return { success: false, message: "Not authenticated" };
     }
 

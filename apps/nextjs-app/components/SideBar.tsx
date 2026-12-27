@@ -27,8 +27,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
-import { getUser } from "@/lib/db/users";
 import type { ServerPublic } from "@/lib/types";
+import { getCurrentUserAction } from "@/lib/user-actions";
 import { ServerSelector } from "./ServerSelector";
 import { UserMenu } from "./UserMenu";
 import {
@@ -235,7 +235,7 @@ export const SideBar: React.FC<Props> = ({
   useEffect(() => {
     const fetchUser = async () => {
       if (me?.name && me?.serverId) {
-        const user = await getUser({ name: me.name, serverId: me.serverId });
+        const user = await getCurrentUserAction();
         if (user) {
           setFullUser(user);
         }

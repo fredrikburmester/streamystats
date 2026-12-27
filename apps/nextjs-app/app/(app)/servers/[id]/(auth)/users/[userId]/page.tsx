@@ -19,7 +19,6 @@ import { getMostWatchedItems } from "@/lib/db/statistics";
 import {
   getUserById,
   getUserGenreStats,
-  getUsers,
   getUserWatchStats,
   getViewerUserId,
   getWatchTimePerWeekDayByType,
@@ -97,7 +96,6 @@ export default async function User({
     mostWatched,
     almostDone,
     anomalyData,
-    users,
     deviceNames,
     clientNames,
     playMethods,
@@ -126,10 +124,9 @@ export default async function User({
     getMostWatchedItems({ serverId: server.id, userId: user.id, viewerUserId }),
     getAlmostDoneSeries({ serverId: server.id, userId: user.id, viewerUserId }),
     getUserAnomalies(server.id, user.id, { resolved: false, limit: 1 }),
-    getUsers({ serverId: server.id }),
-    getUniqueDeviceNames(server.id),
-    getUniqueClientNames(server.id),
-    getUniquePlayMethods(server.id),
+    getUniqueDeviceNames(server.id, user.id),
+    getUniqueClientNames(server.id, user.id),
+    getUniquePlayMethods(server.id, user.id),
     getInferredSessionCount(server.id, user.id),
   ]);
 
@@ -214,7 +211,7 @@ export default async function User({
         server={server}
         data={userHistory}
         hideUserColumn={true}
-        users={users.map((u) => ({ id: u.id, name: u.name }))}
+        users={[{ id: user.id, name: user.name }]}
         deviceNames={deviceNames}
         clientNames={clientNames}
         playMethods={playMethods}

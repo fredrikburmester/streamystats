@@ -17,7 +17,8 @@ export async function generateMetadata({
   const { id, year, userId } = await params;
   const server = await getServer({ serverId: id });
 
-  if (!server) {
+  // The title and description hold the user's name and watch time
+  if (!server || !(await isUserAdmin(server.id))) {
     return { title: "Wrapped" };
   }
 
@@ -59,7 +60,7 @@ export default async function AdminWrappedPage({
   }
 
   // Only admins can view other users' wrapped
-  const isAdmin = await isUserAdmin();
+  const isAdmin = await isUserAdmin(server.id);
   if (!isAdmin) {
     redirect(`/servers/${id}/wrapped/${year}`);
   }

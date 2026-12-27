@@ -1,11 +1,11 @@
 "use client";
 
 import { Film } from "lucide-react";
+import type { RecommendationItem } from "@/lib/db/similar-statistics";
 import {
-  getSimilarStatistics,
-  hideRecommendation,
-  type RecommendationItem,
-} from "@/lib/db/similar-statistics";
+  getMovieRecommendationsAction,
+  hideRecommendationAction,
+} from "@/lib/recommendation-actions";
 import type { ServerPublic } from "@/lib/types";
 import { RecommendationsSection } from "./RecommendationsSection";
 
@@ -30,7 +30,7 @@ export const SimilarMovieStatistics = ({ data, server }: Props) => {
   };
 
   const fetchNextPage = async (offset: number) => {
-    return getSimilarStatistics({ serverId: server.id, offset });
+    return getMovieRecommendationsAction({ serverId: server.id, offset });
   };
 
   return (
@@ -40,7 +40,7 @@ export const SimilarMovieStatistics = ({ data, server }: Props) => {
       icon={Film}
       recommendations={data}
       server={server}
-      onHideRecommendation={hideRecommendation}
+      onHideRecommendation={hideRecommendationAction}
       formatRuntime={formatRuntime}
       emptyMessage="No recommendations available yet"
       fetchNextPage={fetchNextPage}

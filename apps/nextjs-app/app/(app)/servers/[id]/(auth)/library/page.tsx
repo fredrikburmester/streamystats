@@ -61,6 +61,14 @@ export default async function DashboardPage({
       libraryIds,
     }),
   ]);
+  // The cards run in the browser, so what only admins see is left out here.
+  const libraryStats = isAdmin
+    ? perLibraryStats
+    : perLibraryStats.map((stats) => ({
+        ...stats,
+        lastPlayedByUserId: null,
+        lastPlayedByUserName: null,
+      }));
 
   return (
     <Container>
@@ -69,7 +77,7 @@ export default async function DashboardPage({
         subtitle="Search for any movie or episode on your server."
       />
       <LibraryStatisticsCards
-        data={perLibraryStats}
+        data={libraryStats}
         serverId={server.id}
         isAdmin={isAdmin}
       />

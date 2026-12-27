@@ -13,7 +13,7 @@ import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { triggerGeolocationBackfill } from "@/lib/db/locations";
+import { triggerGeolocationBackfillAction } from "@/lib/security-actions";
 
 interface SecurityStatsProps {
   stats: {
@@ -41,7 +41,7 @@ export function SecurityStats({ stats, serverId }: SecurityStatsProps) {
   const handleBackfill = async () => {
     setIsBackfilling(true);
     try {
-      const result = await triggerGeolocationBackfill(serverId);
+      const result = await triggerGeolocationBackfillAction(serverId);
       if (!result.success && !result.alreadyRunning) {
         console.error("Failed to start backfill:", result.error);
       }

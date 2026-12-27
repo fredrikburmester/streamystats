@@ -6,17 +6,13 @@ import {
   users,
 } from "@streamystats/database";
 import { and, eq, inArray } from "drizzle-orm";
-import { requireSession } from "@/lib/api-auth";
+import { requireAdmin } from "@/lib/api-auth";
 import type { ActiveSession } from "@/lib/db/active-sessions";
 import { getServerWithSecrets } from "@/lib/db/server";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
 import { getInternalUrl } from "@/lib/server-url";
 
 export async function GET(request: Request) {
-  // Require valid session to view active sessions
-  const { error, session } = await requireSession();
-  if (error) return error;
-
   const { searchParams } = new URL(request.url);
   const serverId = searchParams.get("serverId");
 
@@ -24,13 +20,9 @@ export async function GET(request: Request) {
     return new Response("Server ID is required", { status: 400 });
   }
 
-  // Verify user is accessing their own server's sessions
-  if (session.serverId !== Number(serverId)) {
-    return new Response(
-      JSON.stringify({ error: "Access denied to this server's sessions" }),
-      { status: 403, headers: { "Content-Type": "application/json" } },
-    );
-  }
+  // This lists what everyone is watching, with their IP addresses
+  const { error } = await requireAdmin(serverId);
+  if (error) return error;
 
   const server = await getServerWithSecrets({ serverId });
 

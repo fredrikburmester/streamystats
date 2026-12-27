@@ -29,10 +29,8 @@ import { useEffect, useRef, useState } from "react";
 import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import {
-  getSeasonalRecommendations,
-  type SeasonalRecommendationResult,
-} from "@/lib/db/seasonal-recommendations";
+import type { SeasonalRecommendationResult } from "@/lib/db/seasonal-recommendations";
+import { getSeasonalRecommendationsAction } from "@/lib/recommendation-actions";
 import type { ServerPublic } from "@/lib/types";
 
 // Map icon names to Lucide components
@@ -252,7 +250,7 @@ export function SeasonalRecommendations({
         const [entry] = entries;
         if (entry?.isIntersecting && !isLoading && hasMore) {
           setIsLoading(true);
-          getSeasonalRecommendations({
+          getSeasonalRecommendationsAction({
             serverId: server.id,
             offset: items.length,
           })

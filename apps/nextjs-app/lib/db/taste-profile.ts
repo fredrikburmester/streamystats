@@ -1,5 +1,3 @@
-"use server";
-
 import "server-only";
 
 import { db, items, sessions } from "@streamystats/database";

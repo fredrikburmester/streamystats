@@ -26,7 +26,7 @@ export async function GET(
 ) {
   const { serverId, itemId } = await params;
 
-  const isAdmin = await isUserAdmin();
+  const isAdmin = await isUserAdmin(serverId);
   if (!isAdmin) {
     return new Response(
       JSON.stringify({

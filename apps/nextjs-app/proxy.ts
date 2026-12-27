@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { basePath } from "@/lib/utils";
 import { getServer, getServers } from "./lib/db/server";
 import { jellyfinHeaders } from "./lib/jellyfin-auth";
+import { isAllowedServerFunctionRequest } from "./lib/server-action-request";
 import { getInternalUrl } from "./lib/server-url";
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -382,6 +383,15 @@ export async function proxy(request: NextRequest) {
 }
 
 async function handleProxy(request: NextRequest) {
+  if (
+    !isAllowedServerFunctionRequest({
+      method: request.method,
+      actionId: request.headers.get("next-action"),
+    })
+  ) {
+    return new NextResponse(null, { status: 403 });
+  }
+
   const { pathname } = request.nextUrl;
   const { id, page, subPage, name, userSubPage } = parsePathname(pathname);
 

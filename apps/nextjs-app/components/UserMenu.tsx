@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { logout } from "@/lib/db/users";
+import { logoutAction } from "@/lib/user-actions";
 import JellyfinAvatar from "./JellyfinAvatar";
 import { Spinner } from "./Spinner";
 import {
@@ -86,7 +86,7 @@ export const UserMenu: React.FC<Props> = ({ me, server }) => {
             setLoading(true);
             // Handle logout by removing cookie from server
             // Redirect to login page
-            await logout();
+            await logoutAction();
             toast.success("Logged out successfully");
             router.push(`/servers/${id}/login`);
             setLoading(false);
