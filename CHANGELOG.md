@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.23.2](https://github.com/fredrikburmester/streamystats/compare/v2.23.1...v2.23.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* scope stats queries to the signed-in user ([#669](https://github.com/fredrikburmester/streamystats/issues/669)) ([6bc3656](https://github.com/fredrikburmester/streamystats/commit/6bc3656e48b066358208c75e390e9996c0eae048))
+* show the apple icon on the login page ([#661](https://github.com/fredrikburmester/streamystats/issues/661)) ([90a791a](https://github.com/fredrikburmester/streamystats/commit/90a791a3a3b9564315b3153a0ce8c4ec3c4a9945))
+
 ## [2.23.1](https://github.com/fredrikburmester/streamystats/compare/v2.23.0...v2.23.1) (2026-12-26)
 
 
