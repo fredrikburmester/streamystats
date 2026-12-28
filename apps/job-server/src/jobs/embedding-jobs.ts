@@ -1049,23 +1049,48 @@ export async function generateItemEmbeddingsJob(
         }
       } else if (provider === "ollama") {
         for (const item of batch) {
-          // Check stop flag periodically
-          if (totalProcessed % 10 === 0 && (await isStopRequested(serverId))) {
+          // Check before each item so a stopped job does not keep retrying.
+          if (await isStopRequested(serverId)) {
             stopped = true;
             break;
           }
 
+          let itemFailure: string | null = null;
           try {
             const result = await processOllamaItem(item, config, validateEmbedding, serverId);
             totalProcessed += result.processed;
             totalSkipped += result.skipped;
             totalErrors += result.errors;
+            if (result.processed + result.skipped === 0) {
+              itemFailure = "Invalid embedding returned from Ollama";
+            }
           } catch (itemError) {
-            console.error(`Error processing item ${item.id}:`, itemError);
+            if (itemError instanceof Error && itemError.message.includes("Dimension mismatch")) {
+              throw itemError;
+            }
+            itemFailure = getErrorMessage(itemError);
             totalErrors++;
           }
 
-          await sleep(100);
+          if (itemFailure !== null) {
+            // Failed items remain unprocessed and will be fetched again. Bound
+            // consecutive failures just as we do for the other providers.
+            consecutiveBatchFailures++;
+            lastBatchError = itemFailure;
+            console.warn(
+              `[embeddings] server=${serverName} serverId=${serverId} action=itemError provider=${provider} consecutiveFailures=${consecutiveBatchFailures} error=${lastBatchError}`
+            );
+            if (consecutiveBatchFailures >= MAX_CONSECUTIVE_BATCH_FAILURES) {
+              throw new Error(
+                `Embeddings failed repeatedly (${consecutiveBatchFailures} consecutive item failures). Last error: ${lastBatchError}`
+              );
+            }
+            await sleep(DEFAULT_RATE_LIMIT_DELAY * 2 ** (consecutiveBatchFailures - 1));
+          } else {
+            consecutiveBatchFailures = 0;
+            lastBatchError = null;
+            await sleep(100);
+          }
         }
       } else if (provider === "gemini") {
         for (let i = 0; i < batch.length; i += API_BATCH_SIZE) {
