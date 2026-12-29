@@ -1,118 +1,24 @@
 import assert from "node:assert/strict";
-import { mock } from "bun:test";
+import { pending, requests, delays, statuses, resultMessage, reset } from "./embedding-ollama-mocks";
+import { generateItemEmbeddingsJob } from "../embedding-jobs";
 
-const servers = {
-  id: "serverId",
-  name: "name",
-  embeddingStopRequested: "stop",
-  autoGenerateEmbeddings: "auto",
-};
-const items = { id: "id", serverId: "serverId", processed: "processed", type: "type" };
-const people = { name: "name", id: "id", serverId: "serverId" };
-const itemPeople = {
-  type: "type",
-  role: "role",
-  personId: "personId",
-  serverId: "serverId",
-  itemId: "itemId",
-  sortOrder: "sortOrder",
-};
-
-let pending: Array<{ id: string; serverId: number; name: string; type: string }> = [];
-let requests = 0;
-let stopAfter = 20;
-let mode: "offline" | "recover" | "invalid" | "wrong-dimension" | "stop";
-const delays: number[] = [];
-const statuses: string[] = [];
-let resultMessage: unknown = null;
-
-type Filter = { key: string; value: unknown };
-const db = {
-  select: (projection?: Record<string, unknown>) => ({
-    from: (table: unknown) => ({
-      where: () => ({
-        limit: async () => {
-          if (table === items) return pending;
-          if (projection?.stopRequested) return [{ stopRequested: requests >= stopAfter }];
-          if (projection?.autoGenerateEmbeddings) return [{ autoGenerateEmbeddings: true }];
-          return [{ name: "test" }];
-        },
-      }),
-      innerJoin: () => ({ where: () => ({ orderBy: async () => [] }) }),
-    }),
-  }),
-  update: (table: unknown) => ({
-    set: (values: Record<string, unknown>) => ({
-      where: async (conditions: Filter[]) => {
-        if (table === items && values.processed) {
-          const id = conditions.find((condition) => condition.key === "id")?.value;
-          pending = pending.filter((item) => item.id !== id);
-        }
-      },
-    }),
-  }),
-  execute: async () => [],
-};
-
-mock.module("@streamystats/database", () => ({ db, items, itemPeople, people, servers }));
-mock.module("drizzle-orm", () => ({
-  eq: (key: string, value: unknown) => ({ key, value }),
-  and: (...conditions: Filter[]) => conditions,
-  sql: Object.assign(() => ({}), { raw: () => ({}) }),
-}));
-mock.module("openai", () => ({ default: class OpenAI {} }));
-mock.module("axios", () => ({
-  default: {
-    post: async (url: string) => {
-      if (!url.endsWith("/api/embed")) return {};
-      requests++;
-      if (mode === "offline" || mode === "stop" || (mode === "recover" && requests % 5 !== 0)) {
-        throw new Error("provider unavailable");
-      }
-      const vector = mode === "invalid" ? [] : mode === "wrong-dimension" ? [1] : [1, 2];
-      return { data: { embeddings: [vector] } };
-    },
-  },
-}));
-mock.module("../../utils/sleep", () => ({
-  sleep: async (ms: number) => {
-    delays.push(ms);
-  },
-}));
-mock.module("../job-logger", () => ({
-  logJobResult: async (_id: string, _name: string, status: string, result: unknown) => {
-    statuses.push(status);
-    resultMessage = result;
-  },
-}));
-
-const { generateItemEmbeddingsJob } = await import("../embedding-jobs");
 
 type TestJob = Parameters<typeof generateItemEmbeddingsJob>[0];
-const job = {
+const job: TestJob = {
   id: "test",
+  name: "generate-item-embeddings",
+  expireInSeconds: 3600,
+  heartbeatSeconds: null,
+  retryCount: 0,
+  signal: new AbortController().signal,
   data: {
     serverId: 1,
     provider: "ollama",
     config: { baseUrl: "http://example.invalid", model: "fixture", dimensions: 2 },
     manualStart: true,
   },
-} as TestJob;
+};
 
-function reset(nextMode: typeof mode, stop = 20, count = 1) {
-  pending = Array.from({ length: count }, (_, i) => ({
-    id: String(i),
-    serverId: 1,
-    name: "test item",
-    type: "Movie",
-  }));
-  requests = 0;
-  mode = nextMode;
-  stopAfter = stop;
-  delays.length = 0;
-  statuses.length = 0;
-  resultMessage = null;
-}
 
 reset("offline");
 await assert.rejects(generateItemEmbeddingsJob(job), /failed repeatedly.*provider unavailable/i);
@@ -137,9 +43,23 @@ await assert.rejects(generateItemEmbeddingsJob(job), /dimension mismatch/i);
 assert.equal(requests, 1);
 assert.equal(pending.length, 1);
 
-reset("stop", 2);
+reset("stop", 1, 3);
 const stopped = await generateItemEmbeddingsJob(job);
 assert.equal(stopped.stopped, true);
-assert.equal(requests, 2);
+assert.equal(requests, 1);
+assert.equal(pending.length, 3);
 assert.equal(statuses.at(-1), "completed");
 assert.ok(resultMessage);
+
+reset("db-error");
+await assert.rejects(generateItemEmbeddingsJob(job), /Failed to persist embeddings to DB.*database unavailable/i);
+assert.equal(requests, 1);
+assert.equal(pending.length, 1);
+assert.deepEqual(delays, []);
+
+reset("overlap", 20, 6);
+const overlap = await generateItemEmbeddingsJob(job);
+assert.equal(overlap.success, true);
+assert.equal(requests, 6);
+assert.equal(pending.length, 0);
+assert.equal(overlap.errors, 0);

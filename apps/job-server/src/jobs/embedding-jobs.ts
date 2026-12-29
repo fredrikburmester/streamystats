@@ -449,6 +449,8 @@ async function processOpenAIBatch(
   return { processed, skipped, errors };
 }
 
+class OllamaPersistenceError extends Error {}
+
 /**
  * Process a single item using Ollama API.
  */
@@ -458,13 +460,23 @@ async function processOllamaItem(
   validateEmbedding: (raw: number[], itemId: string) => number[] | null,
   serverId: number
 ): Promise<{ processed: number; skipped: number; errors: number }> {
+  const persist = async (embedding?: number[]) => {
+    try {
+      await db
+        .update(items)
+        .set(embedding
+          ? { embedding: sql`${toPgVectorLiteral(embedding)}::vector`, processed: true }
+          : { processed: true })
+        .where(and(eq(items.id, item.id), eq(items.serverId, item.serverId)));
+    } catch (error) {
+      throw new OllamaPersistenceError(`Failed to persist embeddings to DB: ${getErrorMessage(error)}`);
+    }
+  };
+
   const text = await prepareTextForEmbedding(item, serverId);
 
   if (!text.trim()) {
-    await db
-      .update(items)
-      .set({ processed: true })
-      .where(and(eq(items.id, item.id), eq(items.serverId, item.serverId)));
+    await persist();
     return { processed: 0, skipped: 1, errors: 0 };
   }
 
@@ -494,10 +506,7 @@ async function processOllamaItem(
     return { processed: 0, skipped: 0, errors: 1 };
   }
 
-  await db
-    .update(items)
-    .set({ embedding: sql`${toPgVectorLiteral(embedding)}::vector`, processed: true })
-    .where(and(eq(items.id, item.id), eq(items.serverId, item.serverId)));
+  await persist(embedding);
   return { processed: 1, skipped: 0, errors: 0 };
 }
 
@@ -1060,26 +1069,35 @@ export async function generateItemEmbeddingsJob(
             const result = await processOllamaItem(item, config, validateEmbedding, serverId);
             totalProcessed += result.processed;
             totalSkipped += result.skipped;
-            totalErrors += result.errors;
             if (result.processed + result.skipped === 0) {
               itemFailure = "Invalid embedding returned from Ollama";
             }
           } catch (itemError) {
-            if (itemError instanceof Error && itemError.message.includes("Dimension mismatch")) {
+            if (
+              itemError instanceof OllamaPersistenceError ||
+              (itemError instanceof Error && itemError.message.includes("Dimension mismatch"))
+            ) {
               throw itemError;
             }
             itemFailure = getErrorMessage(itemError);
-            totalErrors++;
           }
 
           if (itemFailure !== null) {
+            // A different worker may have finished this item while the request was in flight.
+            const current = await db
+              .select({ processed: items.processed })
+              .from(items)
+              .where(and(eq(items.id, item.id), eq(items.serverId, item.serverId)))
+              .limit(1);
+            if (!current.length || current[0]?.processed) {
+              continue;
+            }
+            totalErrors++;
             // Failed items remain unprocessed and will be fetched again. Bound
             // consecutive failures just as we do for the other providers.
             consecutiveBatchFailures++;
             lastBatchError = itemFailure;
-            console.warn(
-              `[embeddings] server=${serverName} serverId=${serverId} action=itemError provider=${provider} consecutiveFailures=${consecutiveBatchFailures} error=${lastBatchError}`
-            );
+            await sendHeartbeat();
             if (consecutiveBatchFailures >= MAX_CONSECUTIVE_BATCH_FAILURES) {
               throw new Error(
                 `Embeddings failed repeatedly (${consecutiveBatchFailures} consecutive item failures). Last error: ${lastBatchError}`

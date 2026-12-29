@@ -6,6 +6,8 @@ test("Ollama embeddings stop after repeated failures and allow recovery", () => 
   const result = Bun.spawnSync(
     [
       process.execPath,
+      "--preload",
+      fileURLToPath(new URL("./__tests__/embedding-ollama-mocks.ts", import.meta.url)),
       fileURLToPath(new URL("./__tests__/embedding-ollama.ts", import.meta.url)),
     ],
     { timeout: 30_000 }
