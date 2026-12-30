@@ -149,14 +149,9 @@ export const getActorDetails = async ({
     (a, b) => b.totalWatchTime - a.totalWatchTime,
   );
 
-  // Added up per play, as a show and its episodes are both among the titles
-  const { totalViews, totalWatchTime } = addUp(
-    plays.filter(
-      (row) =>
-        titles.has(row.itemId) ||
-        (row.seriesId !== null && titles.has(row.seriesId)),
-    ),
-  );
+  // Added up per play, as a show and its episodes are both among the titles.
+  // Plays of titles that have left the library count too, as in the statistics.
+  const { totalViews, totalWatchTime } = addUp(plays);
 
   // Get the most common type for this person across all their items
   // (since type is per item-person relationship now)

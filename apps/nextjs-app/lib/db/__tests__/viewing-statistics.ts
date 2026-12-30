@@ -18,7 +18,11 @@ import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 
 mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
+mock.module("next/cache", () => ({
+  cacheLife: () => {},
+  cacheTag: () => {},
+  revalidateTag: () => {},
+}));
 const { getActorDetails } = await import("../actors");
 const { getHistory, getUserHistory } = await import("../history");
 const { getItemWatchCountByMonth } = await import("../items");
@@ -29,6 +33,7 @@ const {
   getTopPeopleByPlayCount,
   getTopPeopleByWatchTime,
 } = await import("../people-stats");
+const { getSimilarSeries } = await import("../similar-series-statistics");
 const {
   getMostActiveUsersDay,
   getMostWatchedDay,
@@ -116,7 +121,7 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
       { serverId, id: id("shows"), name: "Shows", type: "tvshows" },
     ]);
     await db.insert(users).values(
-      ["night", "fan", "repeat"].map((name) => ({
+      ["night", "fan", "repeat", "other"].map((name) => ({
         id: id(name),
         serverId,
         name,
@@ -148,10 +153,25 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
         name: "Show",
         type: "Series",
         genres: ["Anime"],
+        embedding: [1, 0, 0],
+      },
+      {
+        ...item,
+        libraryId: id("shows"),
+        id: id("alike"),
+        name: "Alike",
+        type: "Series",
+        embedding: [1, 0.1, 0],
       },
       { ...episode, id: id("e1"), name: "One", genres: [] },
       { ...episode, id: id("e2"), name: "Two", genres: ["Comedy"] },
       { ...episode, id: id("e3"), name: "Three", genres: null },
+      {
+        ...episode,
+        id: id("e0"),
+        name: "Removed",
+        deletedAt: new Date("2026-02-01T00:00:00Z"),
+      },
     ]);
     await db.insert(itemLibraries).values([
       { serverId, itemId: id("film"), libraryId: id("movies") },
@@ -186,6 +206,7 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
       credit("e2", "guest", "Actor", 1),
       credit("e2", "helper", "Director", 2),
       credit("e2", "helper", "Writer", 3),
+      credit("e0", "helper", "Actor"),
       // Nobody is known for e3
     ]);
     await db.insert(sessions).values([
@@ -196,10 +217,12 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
       play("night", "film", "2026-07-04T22:30:00Z"),
       // New Year's night: 2026 there, 2025 in UTC
       play("night", "film", "2025-12-31T23:30:00Z"),
-      play("fan", "e1", "2026-03-01T12:00:00Z"),
+      // Recorded when the show had another ID
+      play("fan", "e1", "2026-03-01T12:00:00Z", { seriesId: id("old-show") }),
       play("fan", "e2", "2026-03-02T12:00:00Z"),
       play("fan", "e2", "2026-03-03T12:00:00Z"),
       play("fan", "e3", "2026-03-04T12:00:00Z"),
+      play("other", "e0", "2026-01-20T12:00:00Z"),
       // One viewing in two sittings
       play("repeat", "film", "2026-04-01T18:00:00Z"),
       play("repeat", "film", "2026-04-02T18:00:00Z", { completed: true }),
@@ -355,7 +378,10 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
     const actors = { star: 4, guest: 3 };
     const directors = { maker: 2, helper: 2 };
     for (const getTop of [getTopPeopleByWatchTime, getTopPeopleByPlayCount]) {
-      expect(plays(await getTop(serverId, "Actor", "Series"))).toEqual(actors);
+      expect(plays(await getTop(serverId, "Actor", "Series"))).toEqual({
+        ...actors,
+        helper: 1,
+      });
       expect(plays(await getTop(serverId, "Director", "Series"))).toEqual(
         directors,
       );
@@ -399,7 +425,9 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
     const helper = await getActorDetails({ serverId, actorId: id("helper") });
     expect(helper?.items).toHaveLength(1);
     expect(helper?.totalItems).toBe(1);
-    expect(helper?.totalViews).toBe(2);
+    expect(helper?.items[0]?.totalViews).toBe(2);
+    // One more is of an episode that left the library
+    expect(helper?.totalViews).toBe(3);
   });
 
   test("counts a rewatch only when it was watched through again", async () => {
@@ -436,6 +464,15 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
         wrapped.topGenres.map((row) => [row.genre, row.playCount]),
       ),
     ).toEqual({ Anime: 2, Comedy: 2 });
+  });
+
+  test("knows a watched series by its present ID", async () => {
+    const recommended = await getSimilarSeries({
+      serverId,
+      userId: id("fan"),
+      limit: 10,
+    });
+    expect(recommended.map(({ item }) => item.name)).toEqual(["Alike"]);
   });
 
   test("finds an item under every library it is in", async () => {
