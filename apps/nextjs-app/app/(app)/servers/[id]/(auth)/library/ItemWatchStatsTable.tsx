@@ -305,7 +305,7 @@ export function ItemWatchStatsTable({
   });
 
   return (
-    <div className="w-full">
+    <div id="library-items" className="w-full scroll-mt-20">
       <div className="flex items-center justify-start py-4 gap-2">
         <Input
           placeholder="Search items..."

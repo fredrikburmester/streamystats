@@ -26,7 +26,10 @@ import {
   sum,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getStatisticsExclusions } from "./exclusions";
+import {
+  buildItemLibraryCondition,
+  getStatisticsExclusions,
+} from "./exclusions";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 const FOLDER_TYPES = ["Series", "Season"];
@@ -333,7 +336,10 @@ export const getLibraryItemsWithStats = async ({
   if (libraryIds?.trim()) {
     const libraryIdArray = libraryIds.split(",").filter((id) => id.trim());
     if (libraryIdArray.length > 0) {
-      conditions.push(inArray(items.libraryId, libraryIdArray));
+      const inLibraries = buildItemLibraryCondition((column) =>
+        inArray(column, libraryIdArray),
+      );
+      if (inLibraries) conditions.push(inLibraries);
     }
   }
 

@@ -71,7 +71,7 @@ const LibraryStatCard: React.FC<{
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-base font-semibold">
           <Link
-            href={`/servers/${serverId}/library?libraries=${stats.libraryId}`}
+            href={`/servers/${serverId}/library?libraries=${stats.libraryId}#library-items`}
             className="hover:text-primary hover:underline underline-offset-2 transition-colors"
           >
             {stats.libraryName}
