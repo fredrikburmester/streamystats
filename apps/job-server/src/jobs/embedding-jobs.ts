@@ -7,7 +7,7 @@ import {
   servers,
 } from "@streamystats/database";
 import axios from "axios";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import type { PgBossJob } from "../types/job-status";
 import { sleep } from "../utils/sleep";
@@ -259,7 +259,7 @@ async function ensureEmbeddingIndex(dimensions: number): Promise<void> {
     `);
     indexEnsuredForDimension.add(dimensions);
   } catch (error) {
-    console.warn("Could not create embedding index:", error);
+    console.warn("Could not create embedding index:", getErrorMessage(error));
   }
 }
 
@@ -451,6 +451,43 @@ async function processOpenAIBatch(
 
 class OllamaPersistenceError extends Error {}
 
+async function requestOllamaEmbedding(text: string, config: EmbeddingConfig): Promise<number[]> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (config.apiKey) {
+    headers["Authorization"] = `Bearer ${config.apiKey}`;
+  }
+
+  const response = await axios.post(
+    `${config.baseUrl}/api/embed`,
+    {
+      model: config.model,
+      input: text,
+      keep_alive: "5m",
+      ...(config.dimensions ? { dimensions: config.dimensions } : {}),
+    },
+    { headers, timeout: TIMEOUT_CONFIG.DEFAULT }
+  );
+
+  const rawEmbedding = response.data.embeddings?.[0] || response.data.embedding;
+  if (!rawEmbedding) {
+    throw new Error("No embedding returned from Ollama");
+  }
+  return rawEmbedding;
+}
+
+/**
+ * Tells failures that come from the items apart from a provider that is down:
+ * one that still embeds a short text has a problem with those items only.
+ */
+async function isOllamaWorking(config: EmbeddingConfig): Promise<boolean> {
+  try {
+    const embedding = await requestOllamaEmbedding("test", config);
+    return Array.isArray(embedding) && embedding.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Process a single item using Ollama API.
  */
@@ -480,27 +517,7 @@ async function processOllamaItem(
     return { processed: 0, skipped: 1, errors: 0 };
   }
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (config.apiKey) {
-    headers["Authorization"] = `Bearer ${config.apiKey}`;
-  }
-
-  const response = await axios.post(
-    `${config.baseUrl}/api/embed`,
-    {
-      model: config.model,
-      input: text,
-      keep_alive: "5m",
-      ...(config.dimensions ? { dimensions: config.dimensions } : {}),
-    },
-    { headers, timeout: TIMEOUT_CONFIG.DEFAULT }
-  );
-
-  const rawEmbedding = response.data.embeddings?.[0] || response.data.embedding;
-  if (!rawEmbedding) {
-    throw new Error("No embedding returned from Ollama");
-  }
-
+  const rawEmbedding = await requestOllamaEmbedding(text, config);
   const embedding = validateEmbedding(rawEmbedding, item.id);
   if (!embedding) {
     return { processed: 0, skipped: 0, errors: 1 };
@@ -750,6 +767,10 @@ export async function generateItemEmbeddingsJob(
   let stopped = false;
   let consecutiveBatchFailures = 0;
   let lastBatchError: string | null = null;
+  // Items the provider can't embed. They stay unprocessed, so without this the
+  // next batch would start with them again and never get to the ones behind.
+  const unembeddableIds = new Set<string>();
+  const failingIds = new Set<string>();
 
   const serverMeta = await db
     .select({ name: servers.name })
@@ -920,14 +941,15 @@ export async function generateItemEmbeddingsJob(
           and(
             eq(items.serverId, serverId),
             eq(items.processed, false),
-            sql`${items.type} IN ('Movie', 'Series')`
+            sql`${items.type} IN ('Movie', 'Series')`,
+            unembeddableIds.size > 0 ? notInArray(items.id, [...unembeddableIds]) : undefined
           )
         )
         .limit(ITEMS_PER_BATCH);
 
       if (batch.length === 0) {
         console.info(
-          `[embeddings] server=${serverName} serverId=${serverId} action=completed processed=${totalProcessed} skipped=${totalSkipped} errors=${totalErrors}`
+          `[embeddings] server=${serverName} serverId=${serverId} action=completed processed=${totalProcessed} skipped=${totalSkipped} errors=${totalErrors} unembeddable=${unembeddableIds.size}`
         );
         break;
       }
@@ -1097,8 +1119,18 @@ export async function generateItemEmbeddingsJob(
             // consecutive failures just as we do for the other providers.
             consecutiveBatchFailures++;
             lastBatchError = itemFailure;
+            failingIds.add(item.id);
             await sendHeartbeat();
             if (consecutiveBatchFailures >= MAX_CONSECUTIVE_BATCH_FAILURES) {
+              if (await isOllamaWorking(config)) {
+                console.warn(
+                  `[embeddings] server=${serverName} serverId=${serverId} action=skipUnembeddable count=${failingIds.size} error=${lastBatchError}`
+                );
+                for (const id of failingIds) unembeddableIds.add(id);
+                failingIds.clear();
+                consecutiveBatchFailures = 0;
+                continue;
+              }
               throw new Error(
                 `Embeddings failed repeatedly (${consecutiveBatchFailures} consecutive item failures). Last error: ${lastBatchError}`
               );
@@ -1107,6 +1139,7 @@ export async function generateItemEmbeddingsJob(
           } else {
             consecutiveBatchFailures = 0;
             lastBatchError = null;
+            failingIds.clear();
             await sleep(100);
           }
         }
@@ -1237,7 +1270,7 @@ export async function generateItemEmbeddingsJob(
     };
   } catch (error) {
     const processingTime = Date.now() - startTime;
-    console.error(`Embedding job failed for server ${serverId}:`, error);
+    console.error(`Embedding job failed for server ${serverId}: ${getErrorMessage(error)}`);
 
     // Clear stop flag on failure too
     await clearStopFlag(serverId);

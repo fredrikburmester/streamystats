@@ -20,12 +20,20 @@ const itemPeople = {
 export let pending: Array<{ id: string; serverId: number; name: string; type: string }> = [];
 export let requests = 0;
 let stopAfter = 20;
-let mode: "offline" | "recover" | "invalid" | "wrong-dimension" | "stop" | "db-error" | "overlap";
+let mode:
+  | "offline"
+  | "recover"
+  | "invalid"
+  | "wrong-dimension"
+  | "stop"
+  | "db-error"
+  | "overlap"
+  | "bad-items";
 export const delays: number[] = [];
 export const statuses: string[] = [];
 export let resultMessage: unknown = null;
 
-type Filter = { key: string; value: unknown };
+type Filter = { key: string; value?: unknown; excluded?: string[] };
 const db = {
   select: (projection?: Record<string, unknown>) => ({
     from: (table: unknown) => ({
@@ -37,7 +45,9 @@ const db = {
               const id = filters.find((condition) => condition.key === "id")?.value;
               return [{ processed: !pending.some((item) => item.id === id) }];
             }
-            return [...pending];
+            const filters = (Array.isArray(conditions) ? conditions : [conditions]).filter(Boolean);
+            const excluded = filters.find((condition) => condition.excluded)?.excluded ?? [];
+            return pending.filter((item) => !excluded.includes(item.id));
           }
           if (projection?.stopRequested) return [{ stopRequested: requests >= stopAfter }];
           if (projection?.autoGenerateEmbeddings) return [{ autoGenerateEmbeddings: true }];
@@ -64,18 +74,22 @@ const db = {
 mock.module("@streamystats/database", () => ({ db, items, itemPeople, people, servers }));
 mock.module("drizzle-orm", () => ({
   eq: (key: string, value: unknown) => ({ key, value }),
+  notInArray: (key: string, excluded: string[]) => ({ key, excluded }),
   and: (...conditions: Filter[]) => conditions,
   sql: Object.assign(() => ({}), { raw: () => ({}) }),
 }));
 mock.module("openai", () => ({ default: class OpenAI {} }));
 mock.module("axios", () => ({
   default: {
-    post: async (url: string) => {
+    post: async (url: string, body?: { input?: string }) => {
       if (!url.endsWith("/api/embed")) return {};
       requests++;
       if (mode === "overlap") {
         pending = pending.slice(1);
         throw new Error("provider unavailable");
+      }
+      if (mode === "bad-items" && body?.input?.includes("bad item")) {
+        throw new Error("the input length exceeds the context length");
       }
       if (mode === "offline" || mode === "stop" || (mode === "recover" && requests % 5 !== 0)) {
         throw new Error("provider unavailable");
@@ -97,11 +111,11 @@ mock.module("../job-logger", () => ({
   },
 }));
 
-export function reset(nextMode: typeof mode, stop = 20, count = 1) {
+export function reset(nextMode: typeof mode, stop = 20, count = 1, badItems = 0) {
   pending = Array.from({ length: count }, (_, i) => ({
     id: String(i),
     serverId: 1,
-    name: "test item",
+    name: i < badItems ? "bad item" : "test item",
     type: "Movie",
   }));
   requests = 0;
