@@ -27,6 +27,7 @@ export function UpdateNotifier() {
 
       toast.warning("New Version", {
         id: "update-notification",
+        className: "update-notice",
         description: `A new version (${newVersion}) is available. Please update the docker images.`,
         duration: Number.POSITIVE_INFINITY,
         dismissible: true,
