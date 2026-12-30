@@ -27,6 +27,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { createServer } from "@/lib/server";
 
+const isParsableUrl = (url: string) => {
+  try {
+    new URL(url);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const urlValidation = z
   .string()
   .min(2, {
@@ -48,19 +57,9 @@ const urlValidation = z
       message: "URL should not end with a slash",
     },
   )
-  .refine(
-    (url) => {
-      try {
-        new URL(url);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    {
-      message: "Please enter a valid URL",
-    },
-  );
+  .refine(isParsableUrl, {
+    message: "Please enter a valid URL",
+  });
 
 const FormSchema = z.object({
   url: urlValidation,
@@ -84,7 +83,10 @@ const FormSchema = z.object({
       {
         message: "URL should not end with a slash",
       },
-    ),
+    )
+    .refine((url) => !url || isParsableUrl(url), {
+      message: "Please enter a valid URL",
+    }),
   apikey: z.string().min(2, {
     message: "API key must be at least 2 characters.",
   }),

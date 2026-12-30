@@ -15,6 +15,7 @@ const CREATE_SERVER_EMBEDDING_PROVIDERS = [
 const createServerSchema = z.object({
   name: z.string().min(1).max(200),
   url: z.string().min(1).max(1000),
+  internalUrl: z.string().min(1).max(1000).optional(),
   apiKey: z.string().min(1).max(500),
   localAddress: z.string().max(500).optional(),
   autoGenerateEmbeddings: z.boolean().optional(),
@@ -25,19 +26,7 @@ const createServerSchema = z.object({
   embeddingDimensions: z.number().int().positive().max(10000).optional(),
 });
 
-interface CreateServerRequest {
-  name: string;
-  url: string;
-  internalUrl?: string;
-  apiKey: string;
-  localAddress?: string;
-  autoGenerateEmbeddings?: boolean;
-  embeddingProvider?: (typeof CREATE_SERVER_EMBEDDING_PROVIDERS)[number];
-  embeddingBaseUrl?: string;
-  embeddingApiKey?: string;
-  embeddingModel?: string;
-  embeddingDimensions?: number;
-}
+type CreateServerRequest = z.infer<typeof createServerSchema>;
 
 interface CreateServerSuccessResponse {
   success: boolean;
