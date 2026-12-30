@@ -25,8 +25,13 @@ import {
 } from "@/lib/db/item-people-search";
 import { getLibraries } from "@/lib/db/libraries";
 import {
+  getSimilarSeries,
+  type SeriesRecommendationItem,
+} from "@/lib/db/similar-series-statistics";
+import {
   getSimilarItemsForItem,
   getSimilarStatistics,
+  type RecommendationItem,
 } from "@/lib/db/similar-statistics";
 import { getMostWatchedItems } from "@/lib/db/statistics";
 import {
@@ -354,6 +359,26 @@ export function createChatTools(
     ];
   }
 
+  /** Movies and series in turns, best first, so neither crowds out the other. */
+  async function getRecommendations({
+    forUserId,
+    limit,
+    type = "all",
+  }: {
+    forUserId: string;
+    limit: number;
+    type?: "Movie" | "Series" | "all";
+  }): Promise<(RecommendationItem | SeriesRecommendationItem)[]> {
+    const options = { serverId, userId: forUserId, limit, viewerUserId };
+    const [movies, series] = await Promise.all([
+      type === "Series" ? [] : getSimilarStatistics(options),
+      type === "Movie" ? [] : getSimilarSeries(options),
+    ]);
+    return Array.from({ length: Math.max(movies.length, series.length) })
+      .flatMap((_, index) => [movies[index], series[index]])
+      .filter((recommendation) => recommendation !== undefined);
+  }
+
   return {
     getUserMostWatchedMovies: tool({
       description:
@@ -428,19 +453,13 @@ export function createChatTools(
         "Get personalized movie and series recommendations based on user's watch history using AI embeddings. Each recommendation includes a 'reason' field (e.g. 'Because you watched X and Y') and a 'basedOn' array with the watched items that led to this recommendation. Always use this data when presenting recommendations to explain what they're based on.",
       inputSchema: limitTypeSchema,
       execute: async ({ limit, type }: z.infer<typeof limitTypeSchema>) => {
-        const recommendations = await getSimilarStatistics({
-          serverId,
-          userId,
-          limit: limit * 2,
-          viewerUserId,
+        const recommendations = await getRecommendations({
+          forUserId: userId,
+          limit,
+          type,
         });
 
-        const filtered =
-          type === "all"
-            ? recommendations
-            : recommendations.filter((r) => r.item.type === type);
-
-        const enrichedRecs = filtered.slice(0, limit).map((r) => {
+        const enrichedRecs = recommendations.slice(0, limit).map((r) => {
           const recGenres = new Set(r.item.genres || []);
           const basedOnItems = r.basedOn.slice(0, 3);
 
@@ -921,13 +940,8 @@ export function createChatTools(
         }
 
         const [currentUserRecs, otherUserRecs] = await Promise.all([
-          getSimilarStatistics({ serverId, userId, limit: 50, viewerUserId }),
-          getSimilarStatistics({
-            serverId,
-            userId: otherUser.id,
-            limit: 50,
-            viewerUserId,
-          }),
+          getRecommendations({ forUserId: userId, limit: 50 }),
+          getRecommendations({ forUserId: otherUser.id, limit: 50 }),
         ]);
 
         const currentUserRecIds = new Set(

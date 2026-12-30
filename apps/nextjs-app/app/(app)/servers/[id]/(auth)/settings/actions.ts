@@ -2,7 +2,7 @@
 
 import { db, servers } from "@streamystats/database";
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod/v4";
 import { deleteServer as deleteServerFromDb } from "@/lib/db/server";
 import { isUserAdmin } from "@/lib/db/users";
@@ -250,6 +250,8 @@ export async function updateServerTimezoneAction(
       .where(eq(servers.id, parsed.data.serverId));
 
     revalidatePath(`/servers/${parsed.data.serverId}`);
+    // Cached statistics are counted by day and hour in the time zone
+    updateTag("user-analytics");
 
     return { success: true, message: "Timezone updated successfully" };
   } catch (error) {

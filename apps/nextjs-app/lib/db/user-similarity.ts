@@ -94,7 +94,7 @@ async function getUserTopItemsWithEmbeddings(
     if (type === "Series") {
       const topSeries = await db
         .select({
-          id: sessions.seriesId,
+          id: items.seriesId,
           duration: sum(sessions.playDuration),
         })
         .from(sessions)
@@ -105,8 +105,8 @@ async function getUserTopItemsWithEmbeddings(
             eq(sessions.serverId, items.serverId),
           ),
         )
-        .where(and(...whereConditions, isNotNull(sessions.seriesId)))
-        .groupBy(sessions.seriesId)
+        .where(and(...whereConditions, isNotNull(items.seriesId)))
+        .groupBy(items.seriesId)
         .orderBy(desc(sum(sessions.playDuration)))
         .limit(50);
 

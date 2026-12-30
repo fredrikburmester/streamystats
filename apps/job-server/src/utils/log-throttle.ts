@@ -57,8 +57,8 @@ function pruneIfNeeded(maxEntries: number): void {
   items.sort((a, b) => a[1].lastAt - b[1].lastAt);
 
   const toRemove = Math.max(0, items.length - maxEntries);
-  for (let i = 0; i < toRemove; i++) {
-    entries.delete(items[i]![0]);
+  for (const [key] of items.slice(0, toRemove)) {
+    entries.delete(key);
   }
 }
 

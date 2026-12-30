@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { Container } from "@/components/Container";
 import { PageTitle } from "@/components/PageTitle";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setEndDateToEndOfDay } from "@/dates";
 import { getClientStatistics } from "@/lib/db/client-statistics";
 import { getServer } from "@/lib/db/server";
 import { getMe, getUsers, getViewerUserId, isUserAdmin } from "@/lib/db/users";
@@ -30,9 +29,6 @@ export default async function ClientsPage({
     redirect("/not-found");
   }
 
-  // No dates = all time (no redirect needed)
-  const effectiveEndDate = endDate ? setEndDateToEndOfDay(endDate) : undefined;
-
   const isAdmin = await isUserAdmin();
   const users = isAdmin ? await getUsers({ serverId: server.id }) : [];
 
@@ -47,7 +43,7 @@ export default async function ClientsPage({
         <ClientStats
           server={server}
           startDate={startDate}
-          endDate={effectiveEndDate}
+          endDate={endDate}
           userId={userId}
         />
       </Suspense>

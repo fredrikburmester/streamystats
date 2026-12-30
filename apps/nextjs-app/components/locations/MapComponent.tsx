@@ -105,7 +105,8 @@ export default function MapComponent({
     : `map-container-${Math.random().toString(36).substring(7)}`;
 
   return (
-    <div className="relative h-full w-full" id={containerId}>
+    // Isolated, as Leaflet's layers would otherwise lie over menus and dialogs
+    <div className="relative isolate h-full w-full" id={containerId}>
       <MapContainer
         key={mapKey || containerId}
         center={center}

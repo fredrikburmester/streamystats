@@ -1,10 +1,9 @@
-import { addDays } from "date-fns";
+import { subDays } from "date-fns";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Container } from "@/components/Container";
 import { PageTitle } from "@/components/PageTitle";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setEndDateToEndOfDay } from "@/dates";
 import { getServer } from "@/lib/db/server";
 import { getMostActiveUsersDay, getMostWatchedDay } from "@/lib/db/statistics";
 import {
@@ -15,6 +14,7 @@ import {
   getWatchTimePerWeekDay,
   isUserAdmin,
 } from "@/lib/db/users";
+import { formatLocalDate } from "@/lib/timezone";
 import type { ServerPublic } from "@/lib/types";
 import Graph from "../Graph";
 import TotalWatchTime from "../TotalWatchTime";
@@ -43,8 +43,13 @@ export default async function WatchtimePage({
     redirect("/not-found");
   }
 
-  const defaultStartDate = addDays(new Date(), -7).toISOString().split("T")[0];
-  const defaultEndDate = new Date().toISOString().split("T")[0];
+  const today = new Date();
+  const defaultStartDate = formatLocalDate(
+    subDays(today, 7),
+    "yyyy-MM-dd",
+    server.timezone,
+  );
+  const defaultEndDate = formatLocalDate(today, "yyyy-MM-dd", server.timezone);
 
   const startDateParam = startDate || defaultStartDate;
   const endDateParam = endDate || defaultEndDate;
@@ -63,7 +68,7 @@ export default async function WatchtimePage({
         <WatchtimeStats
           server={server}
           startDate={startDateParam}
-          endDate={setEndDateToEndOfDay(endDateParam)}
+          endDate={endDateParam}
         />
       </Suspense>
     </Container>

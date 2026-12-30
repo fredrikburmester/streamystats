@@ -68,6 +68,24 @@ First time load can take a while, depending on the size of your library.
 
 The `nextjs_image_cache` volume keeps resized posters across updates. It is optional; without it they are fetched from Jellyfin and resized again after each update.
 
+### Reverse proxy
+
+Streamystats only accepts a sign-in or a saved setting when the address in your browser matches the host the proxy passes on. When it doesn't, signing in fails and the log says `x-forwarded-host header ... does not match origin header`. Have the proxy send the public address:
+
+```nginx
+# nginx
+location / {
+    proxy_pass http://192.168.1.10:3000;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Caddy (`reverse_proxy 192.168.1.10:3000`) and Traefik send these by themselves. In Traefik, leave `passHostHeader` on, and with another proxy in front of either, add that one to `trusted_proxies` (Caddy) or `forwardedHeaders.trustedIPs` (Traefik).
+
+If you can't change what the proxy sends, set `PUBLIC_URL` on the web app (or the AIO container) to the address you open in the browser, for example `PUBLIC_URL=https://streamystats.example.com`, and restart it. Only pages opened at exactly that address are let through, so include the port if there is one.
+
 ### Secrets from files
 
 The secrets below can also be read from a file by appending `_FILE` to their name (for example `SESSION_SECRET_FILE=/run/secrets/session_secret`). This works with [Docker secrets](https://docs.docker.com/compose/how-tos/use-secrets/), Kubernetes secret volumes or a Vault/OpenBao agent, in the AIO image as well as the separate `nextjs` and `job-server` images. It follows the official postgres image convention: setting both `VAR` and `VAR_FILE` is an error, and trailing newlines in the file are ignored.

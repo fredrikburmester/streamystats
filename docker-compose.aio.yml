@@ -28,6 +28,9 @@ services:
       - SESSION_SECRET=${SESSION_SECRET}
       # Stable encryption key for server action closures (prevents session breakage on redeploy)
       - NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}
+      # The address you open Streamystats at. Only needed when signing in fails behind
+      # a reverse proxy, see "Reverse proxy" in the README
+      - PUBLIC_URL=${PUBLIC_URL:-}
       - NODE_ENV=production
       # Sync schedules are set per server in the app, under Settings > Jobs
       # Skip full sync on server startup (set to "true" or "1" to skip)

@@ -16,6 +16,7 @@ import {
   parseAnomalyFilters,
   unresolvedAnomalyFilters,
 } from "@/lib/anomaly-filters";
+import { atTimezone, getServerTimezone } from "./server-time";
 
 // Jellyfin counts activity ids per server, so the id alone also matches another
 // server's activity.
@@ -260,7 +261,8 @@ export async function getUserFingerprint(
 }
 
 /**
- * Get hourly activity histogram for a user within a date range
+ * Get hourly activity histogram for a user within a date range, by the hours
+ * of the server's time zone
  */
 export async function getUserHourHistogram(
   serverId: number,
@@ -280,14 +282,18 @@ export async function getUserHourHistogram(
     conditions.push(lte(activities.date, endDate));
   }
 
+  const localDate = atTimezone(
+    activities.date,
+    await getServerTimezone(serverId),
+  );
   const result = await db
     .select({
-      hour: sql<number>`EXTRACT(HOUR FROM ${activities.date})`.as("hour"),
+      hour: sql<number>`EXTRACT(HOUR FROM ${localDate})`.as("hour"),
       count: count(),
     })
     .from(activities)
     .where(and(...conditions))
-    .groupBy(sql`EXTRACT(HOUR FROM ${activities.date})`);
+    .groupBy(sql`EXTRACT(HOUR FROM ${localDate})`);
 
   const histogram: Record<number, number> = {};
   for (const row of result) {

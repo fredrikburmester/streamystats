@@ -16,7 +16,13 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useRouter } from "nextjs-toploader/app";
 import * as React from "react";
 import { Suspense } from "react";
-import { CartesianGrid, Line, LineChart, XAxis } from "recharts";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  type MouseHandlerDataParam,
+  XAxis,
+} from "recharts";
 import {
   Card,
   CardContent,
@@ -224,16 +230,10 @@ function WatchTimeChartView({
   }, [data, rangeStart, rangeEnd, bucket]);
 
   const handleClick = React.useCallback(
-    (data: unknown) => {
-      if (bucket !== "day") return;
+    ({ activeLabel }: MouseHandlerDataParam) => {
+      if (bucket !== "day" || activeLabel === undefined) return;
 
-      const eventData = data as {
-        activePayload?: Array<{ payload?: { date: string } }>;
-      } | null;
-      const payload = eventData?.activePayload?.[0]?.payload;
-      if (!payload?.date) return;
-
-      const date = parseISO(payload.date);
+      const date = parseISO(String(activeLabel));
       if (Number.isNaN(date.getTime())) return;
 
       const dateStr = format(date, "yyyy-MM-dd");

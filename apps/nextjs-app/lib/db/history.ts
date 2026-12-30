@@ -28,6 +28,8 @@ import {
   type UserSummary,
   userSummaryColumns,
 } from "./row-columns";
+import { getServerTimezone } from "./server-time";
+import { toSessionDateRange } from "./session-date-range";
 
 const historyRowColumns = {
   sessions: sessionSummaryColumns,
@@ -51,6 +53,13 @@ function valueFilter(
   return filter.mode === "include"
     ? inArray(column, values)
     : (or(isNull(column), notInArray(column, values)) as SQL);
+}
+
+/** Old links still filter on Series, while plays are recorded per episode. */
+function itemTypeFilter(raw: string): SQL {
+  return valueFilter(items.type, raw, (type) =>
+    type === "Series" ? "Episode" : type,
+  );
 }
 
 export interface HistoryItem {
@@ -127,17 +136,13 @@ export const getHistory = async (
   }
 
   // Add date range filters
-  if (filters?.startDate) {
-    const start = new Date(filters.startDate);
-    start.setHours(0, 0, 0, 0);
-    conditions.push(gte(sessions.createdAt, start));
-  }
-
-  if (filters?.endDate) {
-    const end = new Date(filters.endDate);
-    end.setHours(23, 59, 59, 999);
-    conditions.push(lte(sessions.createdAt, end));
-  }
+  const { start, end } = toSessionDateRange({
+    startDate: filters?.startDate,
+    endDate: filters?.endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) conditions.push(gte(sessions.startTime, start));
+  if (end) conditions.push(lte(sessions.startTime, end));
 
   // Add user filter
   if (filters?.userId) {
@@ -162,23 +167,18 @@ export const getHistory = async (
   // Add search filter if provided
   if (search?.trim()) {
     const searchTerm = `%${search.trim()}%`;
-    conditions.push(
-      or(
-        ilike(sessions.itemName, searchTerm),
-        ilike(sessions.userName, searchTerm),
-        ilike(items.name, searchTerm),
-        ilike(items.seriesName, searchTerm),
-      )!,
+    const matches = or(
+      ilike(sessions.itemName, searchTerm),
+      ilike(sessions.userName, searchTerm),
+      ilike(items.name, searchTerm),
+      ilike(items.seriesName, searchTerm),
     );
+    if (matches) conditions.push(matches);
   }
 
   // Add item type filter if provided (requires items join)
   if (filters?.itemType && filters.itemType !== "all") {
-    conditions.push(
-      valueFilter(items.type, filters.itemType, (type) =>
-        type === "Series" ? "Episode" : type,
-      ),
-    );
+    conditions.push(itemTypeFilter(filters.itemType));
   }
 
   // Build the query to get session data with joined item and user information
@@ -301,32 +301,30 @@ export const getUserHistory = async (
   }
 
   // Add search condition if provided
-  if (search) {
-    conditions.push(
-      or(
-        ilike(items.name, `%${search}%`),
-        ilike(sessions.clientName, `%${search}%`),
-        ilike(sessions.deviceName, `%${search}%`),
-      )!,
+  if (search?.trim()) {
+    const searchTerm = `%${search.trim()}%`;
+    const matches = or(
+      ilike(sessions.itemName, searchTerm),
+      ilike(items.name, searchTerm),
+      ilike(items.seriesName, searchTerm),
+      ilike(sessions.clientName, searchTerm),
+      ilike(sessions.deviceName, searchTerm),
     );
+    if (matches) conditions.push(matches);
   }
 
   // Add date range filters
-  if (startDate) {
-    const start = new Date(startDate);
-    start.setHours(0, 0, 0, 0);
-    conditions.push(gte(sessions.startTime, start));
-  }
-
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    conditions.push(lte(sessions.startTime, end));
-  }
+  const { start, end } = toSessionDateRange({
+    startDate,
+    endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) conditions.push(gte(sessions.startTime, start));
+  if (end) conditions.push(lte(sessions.startTime, end));
 
   // Add item type filter
-  if (itemType) {
-    conditions.push(valueFilter(items.type, itemType));
+  if (itemType && itemType !== "all") {
+    conditions.push(itemTypeFilter(itemType));
   }
 
   // Add device name filter
@@ -526,17 +524,13 @@ export const getHistoryByFilters = async ({
     conditions.push(eq(sessions.userId, userId));
   }
 
-  if (startDate) {
-    const start = new Date(startDate);
-    start.setHours(0, 0, 0, 0);
-    conditions.push(gte(sessions.startTime, start));
-  }
-
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    conditions.push(lte(sessions.startTime, end));
-  }
+  const { start, end } = toSessionDateRange({
+    startDate,
+    endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) conditions.push(gte(sessions.startTime, start));
+  if (end) conditions.push(lte(sessions.startTime, end));
 
   const needsItemJoin =
     itemType && itemType !== "all" && itemType !== undefined;

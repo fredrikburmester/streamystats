@@ -318,7 +318,8 @@ describe.skipIf(!testUrl)("library table", () => {
     {
       name: "a library",
       query: { libraryIds: `${showsId},${kidsId}` },
-      isListed: (item) => item.libraryId !== moviesId,
+      isListed: (item) =>
+        item.libraryId !== moviesId || item.id === alsoInKidsId,
     },
     {
       name: "a search without hits",

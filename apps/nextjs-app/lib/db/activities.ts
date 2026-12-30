@@ -59,12 +59,11 @@ export const getActivities = async (
   const conditions: SQL[] = [eq(activities.serverId, Number(serverId))];
 
   if (search) {
-    conditions.push(
-      or(
-        ilike(activities.name, `%${search}%`),
-        ilike(activities.type, `%${search}%`),
-      )!,
+    const matches = or(
+      ilike(activities.name, `%${search}%`),
+      ilike(activities.type, `%${search}%`),
     );
+    if (matches) conditions.push(matches);
   }
 
   if (type && type !== "all") {
@@ -95,7 +94,7 @@ export const getActivities = async (
   const totalPages = Math.ceil(total / pageSize);
 
   // Determine sort order
-  let orderByClause: SQL | undefined;
+  let orderByClause: SQL;
   if (sortBy) {
     // Map sortBy to actual column names
     let sortColumn: AnyColumn | undefined;
@@ -126,7 +125,7 @@ export const getActivities = async (
     .select()
     .from(activities)
     .where(whereCondition)
-    .orderBy(orderByClause!)
+    .orderBy(orderByClause)
     .limit(pageSize)
     .offset(offset);
 

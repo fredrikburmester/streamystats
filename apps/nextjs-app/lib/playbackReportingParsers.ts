@@ -175,21 +175,21 @@ export function parseTsvLine(line: string): PlaybackRow | null {
   if (parts.length < 9) return null;
 
   // Parse from the end (robust if itemName contains tabs)
-  const positionStr = parts[parts.length - 1]!.trim();
-  const deviceName = parts[parts.length - 2]!.trim();
-  const client = parts[parts.length - 3]!.trim();
-  const playMethodRaw = parts[parts.length - 4]!.trim();
+  const positionStr = parts[parts.length - 1].trim();
+  const deviceName = parts[parts.length - 2].trim();
+  const client = parts[parts.length - 3].trim();
+  const playMethodRaw = parts[parts.length - 4].trim();
 
   // Fixed fields from the start
-  const timestampRaw = parts[0]!.trim();
-  const userId = parts[1]!.trim();
-  const itemId = parts[2]!.trim();
-  const itemType = parts[3]!.trim() as ItemType;
+  const timestampRaw = parts[0].trim();
+  const userId = parts[1].trim();
+  const itemId = parts[2].trim();
+  const itemType = parts[3].trim() as ItemType;
 
   // Middle becomes itemName (handles tabs in title)
   const nameParts: string[] = [];
   for (let i = 4; i <= parts.length - 5; i++) {
-    nameParts.push(parts[i]!);
+    nameParts.push(parts[i]);
   }
   const itemNameRaw = nameParts.join("\t");
   const itemName = itemNameRaw.trim();

@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { basePath } from "@/lib/utils";
 import { getServer, getServers } from "./lib/db/server";
 import { jellyfinHeaders } from "./lib/jellyfin-auth";
+import { parsePublicUrl, withPublicHost } from "./lib/public-url";
 import { isAllowedServerFunctionRequest } from "./lib/server-action-request";
 import { getInternalUrl } from "./lib/server-url";
 
@@ -65,6 +66,23 @@ function getSessionSecret(): Uint8Array {
 }
 
 const SESSION_SECRET = getSessionSecret();
+
+const PUBLIC_URL = process.env.PUBLIC_URL;
+if (PUBLIC_URL && !parsePublicUrl(PUBLIC_URL)) {
+  console.warn(
+    "PUBLIC_URL is ignored: it must be a full address, like https://streamystats.example.com",
+  );
+}
+
+const next = (request: NextRequest) =>
+  NextResponse.next({
+    request: {
+      headers: withPublicHost({
+        headers: request.headers,
+        publicUrl: PUBLIC_URL,
+      }),
+    },
+  });
 
 interface SessionUser {
   id: string;
@@ -400,7 +418,7 @@ async function handleProxy(request: NextRequest) {
   // If there are no servers, redirect to /setup
   if (servers.length === 0) {
     if (page === "setup") {
-      return NextResponse.next();
+      return next(request);
     }
     return NextResponse.redirect(new URL(`${basePath}/setup`, request.url));
   }
@@ -412,7 +430,7 @@ async function handleProxy(request: NextRequest) {
 
   // If the page is public, return the response
   if (page && PUBLIC_PATHS.includes(page)) {
-    return NextResponse.next();
+    return next(request);
   }
 
   // Get user from signed session cookie
@@ -424,7 +442,7 @@ async function handleProxy(request: NextRequest) {
 
     // If we're already on the reconnect page, allow access
     if (page === "reconnect") {
-      return NextResponse.next();
+      return next(request);
     }
 
     // Redirect to reconnect page
@@ -507,5 +525,5 @@ async function handleProxy(request: NextRequest) {
   }
 
   // Allow the request to proceed
-  return NextResponse.next();
+  return next(request);
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { addDays, format } from "date-fns";
 import { UsersIcon } from "lucide-react";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -16,6 +17,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
+import { parseRangeDay } from "@/dates";
 import type { UserActivityPerDay } from "@/lib/db/users";
 
 const chartConfig = {
@@ -39,8 +41,8 @@ export const UserActivityChart: React.FC<Props> = ({
   const processedData = React.useMemo(() => {
     if (!data) return [];
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = parseRangeDay(startDate);
+    const end = parseRangeDay(endDate);
 
     const dataMap = new Map<string, number>();
     for (const [date, count] of Object.entries(data)) {
@@ -48,8 +50,8 @@ export const UserActivityChart: React.FC<Props> = ({
     }
 
     const result = [];
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-      const dateString = d.toISOString().split("T")[0];
+    for (let d = start; d <= end; d = addDays(d, 1)) {
+      const dateString = format(d, "yyyy-MM-dd");
       const formattedDate = d.toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",

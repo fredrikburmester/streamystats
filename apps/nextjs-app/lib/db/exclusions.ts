@@ -92,7 +92,7 @@ const readUserAllowedLibraryIds = cache(
  * when any of its libraries does. The others are in item_libraries, and an item
  * with nothing recorded there is judged by its own library alone.
  */
-function buildItemLibraryCondition(
+export function buildItemLibraryCondition(
   buildLibraryCondition: (column: AnyColumn) => SQL | undefined,
 ): SQL | undefined {
   const ownLibrary = buildLibraryCondition(items.libraryId);

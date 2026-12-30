@@ -159,7 +159,7 @@ export function ChatDialog({
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : uncontrolledOpen;
-  const setOpen = isControlled ? setControlledOpen! : setUncontrolledOpen;
+  const setOpen = isControlled ? setControlledOpen : setUncontrolledOpen;
   const params = useParams();
   const serverId = params.id as string;
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -339,7 +339,7 @@ export function ChatDialog({
   const isMobile = useIsMobile();
 
   const handleOpen = useCallback(() => {
-    setOpen(true);
+    setOpen?.(true);
   }, []);
 
   const chatContent = (

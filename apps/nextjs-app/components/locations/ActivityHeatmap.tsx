@@ -61,7 +61,7 @@ function HourGrid({
                   />
                 </TooltipTrigger>
                 <TooltipContent side="top" className="text-xs">
-                  <p className="font-medium">{hour}:00 UTC</p>
+                  <p className="font-medium">{hour}:00</p>
                   <p>
                     {count} sessions ({percentage}%)
                   </p>
@@ -90,7 +90,7 @@ export function ActivityHeatmap({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Activity Patterns (UTC)</CardTitle>
+          <CardTitle className="text-sm">Activity Patterns</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-muted-foreground text-sm">No activity data yet</p>
@@ -102,7 +102,7 @@ export function ActivityHeatmap({
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Activity Patterns (UTC)</CardTitle>
+        <CardTitle className="text-sm">Activity Patterns</CardTitle>
         <CardDescription>
           Compare this week's viewing patterns to all-time behavior
         </CardDescription>
