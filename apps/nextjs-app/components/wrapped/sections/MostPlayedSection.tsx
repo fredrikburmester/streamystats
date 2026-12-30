@@ -215,7 +215,7 @@ export function MostPlayedSection({
               </p>
             </div>
             <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight">
-              Most Plays of the Year.
+              Most Watched of the Year.
             </h2>
           </div>
 
