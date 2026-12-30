@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.23.7](https://github.com/fredrikburmester/streamystats/compare/v2.23.6...v2.23.7) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep each server's activities apart ([[#693](https://github.com/fredrikburmester/streamystats/issues/693)](https://github.com/fredrikburmester/streamystats/pull/693)) ([a93ee12](https://github.com/fredrikburmester/streamystats/commit/a93ee126ef9118e094e7dacfa823b4dc79f01da3))
+* keep each server's activities apart ([[#693](https://github.com/fredrikburmester/streamystats/issues/693)](https://github.com/fredrikburmester/streamystats/pull/693)) ([0fab3c9](https://github.com/fredrikburmester/streamystats/commit/0fab3c997b109b62f1f5df2b444f45c31b3e3a98))
+* keep each server's activities apart ([[#693](https://github.com/fredrikburmester/streamystats/issues/693)](https://github.com/fredrikburmester/streamystats/pull/693)) ([757e45a](https://github.com/fredrikburmester/streamystats/commit/757e45ab2f3545fb44bde6d675669b69313b11ca))
+
+
+### Performance Improvements
+
+* load the library table faster and add up episode plays for series ([[#694](https://github.com/fredrikburmester/streamystats/issues/694)](https://github.com/fredrikburmester/streamystats/pull/694)) ([a93ee12](https://github.com/fredrikburmester/streamystats/commit/a93ee126ef9118e094e7dacfa823b4dc79f01da3))
+* load the library table faster and add up episode plays for series ([[#694](https://github.com/fredrikburmester/streamystats/issues/694)](https://github.com/fredrikburmester/streamystats/pull/694)) ([0fab3c9](https://github.com/fredrikburmester/streamystats/commit/0fab3c997b109b62f1f5df2b444f45c31b3e3a98))
+* load the library table faster and add up episode plays for series ([[#694](https://github.com/fredrikburmester/streamystats/issues/694)](https://github.com/fredrikburmester/streamystats/pull/694)) ([757e45a](https://github.com/fredrikburmester/streamystats/commit/757e45ab2f3545fb44bde6d675669b69313b11ca))
+
 ## [2.23.6](https://github.com/fredrikburmester/streamystats/compare/v2.23.5...v2.23.6) (2026-12-30)
 
 
