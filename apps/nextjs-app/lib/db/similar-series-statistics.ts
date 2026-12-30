@@ -231,10 +231,12 @@ async function getUserSpecificSeriesRecommendations(
   );
 
   // Get user's watch history for episodes, aggregated by series
-  // Only include series where user watched at least 2 episodes
+  // Only include series where user watched at least 2 episodes. The series comes
+  // from the episode: a play keeps the ID a series had then, also when it has
+  // been added again under a new one.
   const userSeriesWatchHistory = await db
     .select({
-      seriesId: sessions.seriesId,
+      seriesId: items.seriesId,
       totalPlayDuration: sql<number>`SUM(${sessions.playDuration})`.as(
         "totalPlayDuration",
       ),
@@ -244,15 +246,19 @@ async function getUserSpecificSeriesRecommendations(
       lastWatched: sql<Date>`MAX(${sessions.endTime})`.as("lastWatched"),
     })
     .from(sessions)
+    .innerJoin(
+      items,
+      and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
+    )
     .where(
       and(
         eq(sessions.serverId, serverId),
         eq(sessions.userId, userId),
-        isNotNull(sessions.seriesId),
+        isNotNull(items.seriesId),
         isNotNull(sessions.playDuration),
       ),
     )
-    .groupBy(sessions.seriesId)
+    .groupBy(items.seriesId)
     .having(sql`COUNT(DISTINCT ${sessions.itemId}) >= 2`)
     .orderBy(sql`MAX(${sessions.endTime}) DESC`);
 
