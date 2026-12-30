@@ -2,7 +2,6 @@
 
 import { Calendar, Play } from "lucide-react";
 import { motion } from "motion/react";
-import Image from "next/image";
 import Link from "next/link";
 import type { ServerPublic } from "@/lib/types";
 import { getJellyfinImageUrl } from "@/lib/utils";
@@ -13,6 +12,7 @@ import {
   SectionHeader,
   Tagline,
 } from "./shared";
+import { WrappedImage } from "./WrappedImage";
 
 interface WatchData {
   itemId: string;
@@ -74,19 +74,18 @@ function PlayCard({ watch, label, imageUrl, serverId, delay }: PlayCardProps) {
         className="flex gap-5"
       >
         <div className="relative w-28 md:w-36 aspect-[2/3] rounded-xl overflow-hidden bg-white/5 shrink-0 shadow-xl shadow-black/40 group-hover:shadow-black/50 transition-shadow">
-          {imageUrl ? (
-            <Image
-              src={imageUrl}
-              alt={watch.itemName}
-              fill
-              className="object-cover group-hover:scale-105 transition-transform duration-500"
-              sizes="(max-width: 768px) 112px, 144px"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-white/30">
-              No Image
-            </div>
-          )}
+          <WrappedImage
+            src={imageUrl}
+            alt={watch.itemName}
+            fill
+            className="object-cover group-hover:scale-105 transition-transform duration-500"
+            sizes="(max-width: 768px) 112px, 144px"
+            fallback={
+              <div className="w-full h-full flex items-center justify-center text-white/30">
+                No Image
+              </div>
+            }
+          />
         </div>
         <div className="flex flex-col justify-center">
           <h3 className="text-xl md:text-2xl font-bold group-hover:text-blue-300 transition-colors line-clamp-2">

@@ -1,7 +1,8 @@
 "use client";
 
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import { Activity, Clock, MapPin } from "lucide-react";
+import { FormattedDate } from "@/components/FormattedDate";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -106,7 +107,7 @@ export function LocationTimeline({
                     <Clock className="h-3 w-3" />
                     {location.activityDate ? (
                       <>
-                        {format(new Date(location.activityDate), "PPp")}
+                        <FormattedDate date={location.activityDate} />
                         <span className="text-muted-foreground/60">
                           (
                           {formatDistanceToNow(

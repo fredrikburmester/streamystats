@@ -3,6 +3,7 @@
 import L from "leaflet";
 import { useEffect } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import { FormattedDate } from "@/components/FormattedDate";
 import "leaflet/dist/leaflet.css";
 import type { LocationPoint } from "./UserLocationMap";
 
@@ -83,17 +84,6 @@ interface MapComponentProps {
   showLegend?: boolean;
 }
 
-function formatDate(dateString: string): string {
-  const date = new Date(dateString);
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 export default function MapComponent({
   locations,
   showLegend = true,
@@ -159,7 +149,7 @@ export default function MapComponent({
                   </p>
                   <p>
                     <span className="text-muted-foreground">Last seen:</span>{" "}
-                    {formatDate(location.lastSeen)}
+                    <FormattedDate date={location.lastSeen} />
                   </p>
                 </div>
 

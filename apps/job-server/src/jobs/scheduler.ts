@@ -9,6 +9,7 @@ import {
 } from "@streamystats/database";
 import { eq, and, sql, ne, or, isNull, lt } from "drizzle-orm";
 import { getJobQueue } from "./queue";
+import { skipsStartupFullSync } from "./interrupted-jobs";
 import { JELLYFIN_JOB_NAMES } from "../jellyfin/workers";
 import { GEOLOCATION_JOB_NAMES } from "./geolocation-jobs";
 import { BACKFILL_JOB_NAMES } from "./server-jobs";
@@ -146,11 +147,7 @@ class SyncScheduler {
     await this.performStartupCleanup();
     await this.triggerJellyfinIdBackfill();
 
-    const skipStartupFullSync =
-      Bun.env.SKIP_STARTUP_FULL_SYNC?.toLowerCase() === "true" ||
-      Bun.env.SKIP_STARTUP_FULL_SYNC === "1";
-
-    if (skipStartupFullSync) {
+    if (skipsStartupFullSync()) {
       console.log("[scheduler] trigger=startup-full-sync status=skipped reason=SKIP_STARTUP_FULL_SYNC");
     } else {
       console.log("[scheduler] trigger=startup-full-sync");

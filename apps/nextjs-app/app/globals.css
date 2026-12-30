@@ -103,3 +103,9 @@ body {
 .rainbow-border-glow:hover {
   box-shadow: 0 0 15px currentColor;
 }
+
+/* The update notice stays in the corner until it's dismissed. The extra room lets
+   whatever it would cover at the end of a page scroll clear of it. */
+body:has(.update-notice) main {
+  padding-bottom: 9rem;
+}

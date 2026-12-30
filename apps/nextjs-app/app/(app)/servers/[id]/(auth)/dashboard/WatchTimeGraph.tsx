@@ -37,6 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { parseRangeDay } from "@/dates";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import type { WatchTimePerType } from "@/lib/db/statistics";
 import { formatDuration } from "@/lib/utils";
@@ -107,7 +108,7 @@ function WatchTimeChartView({
 }) {
   const router = useRouter();
   const rangeStart = React.useMemo(() => {
-    const d = startOfDay(new Date(startDate));
+    const d = parseRangeDay(startDate);
     if (Number.isNaN(d.getTime())) {
       return addDays(startOfDay(new Date()), -7);
     }
@@ -115,7 +116,7 @@ function WatchTimeChartView({
   }, [startDate]);
 
   const rangeEnd = React.useMemo(() => {
-    const d = startOfDay(new Date(endDate));
+    const d = parseRangeDay(endDate);
     if (Number.isNaN(d.getTime())) {
       return startOfDay(new Date());
     }
@@ -124,7 +125,7 @@ function WatchTimeChartView({
 
   const tickFormatter = React.useCallback(
     (value: string) => {
-      const date = new Date(value);
+      const date = parseISO(value);
       if (bucket === "month") {
         return date.toLocaleDateString("en-US", {
           month: "short",

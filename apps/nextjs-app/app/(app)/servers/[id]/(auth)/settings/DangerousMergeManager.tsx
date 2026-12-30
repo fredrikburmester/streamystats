@@ -8,6 +8,7 @@ import {
   Loader,
 } from "lucide-react";
 import { useCallback, useState } from "react";
+import { FormattedDate } from "@/components/FormattedDate";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -235,10 +236,6 @@ export function DangerousMergeManager({ server }: DangerousMergeManagerProps) {
     }
   };
 
-  const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleDateString();
-  };
-
   return (
     <>
       <Card className="border-destructive/50">
@@ -375,7 +372,10 @@ export function DangerousMergeManager({ server }: DangerousMergeManagerProps) {
                         </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {formatDate(match.deletedItem.deletedAt)}
+                        <FormattedDate
+                          date={match.deletedItem.deletedAt}
+                          format="date"
+                        />
                       </TableCell>
                     </TableRow>
                   ))}

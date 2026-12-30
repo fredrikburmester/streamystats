@@ -2,12 +2,12 @@
 
 import { Users } from "lucide-react";
 import { motion } from "motion/react";
-import Image from "next/image";
 import Link from "next/link";
 import type { PersonStats } from "@/lib/db/wrapped";
 import type { ServerPublic } from "@/lib/types";
 import { getJellyfinImageUrl } from "@/lib/utils";
 import { Highlight, SectionHeader, SubsectionHeader, Tagline } from "./shared";
+import { WrappedImage } from "./WrappedImage";
 
 interface MostWatchedPeopleSectionProps {
   year: number;
@@ -53,19 +53,18 @@ function PersonCard({
         className="group block"
       >
         <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-white/5 shadow-xl shadow-black/40 group-hover:shadow-black/50 transition-shadow mb-3">
-          {imageUrl ? (
-            <Image
-              src={imageUrl}
-              alt={person.name}
-              fill
-              className="object-cover group-hover:scale-105 transition-transform duration-500"
-              sizes="150px"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-white/30 text-sm">
-              No Photo
-            </div>
-          )}
+          <WrappedImage
+            src={imageUrl}
+            alt={person.name}
+            fill
+            className="object-cover group-hover:scale-105 transition-transform duration-500"
+            sizes="150px"
+            fallback={
+              <div className="w-full h-full flex items-center justify-center text-white/30 text-sm">
+                No Photo
+              </div>
+            }
+          />
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
           <div className="absolute bottom-2 right-2">
             <span className="text-2xl font-black text-white">
