@@ -21,6 +21,7 @@ import {
 import pMap from "p-map";
 import { sleep } from "../../utils/sleep";
 import { formatSyncLogLine } from "./sync-log";
+import { getIdentityKeys } from "./item-identity";
 import { resolveItemName, UNTITLED_ITEM_NAME } from "./item-name";
 import { formatError } from "../../utils/format-error";
 import {
@@ -1357,39 +1358,35 @@ async function findDeletedItemMatch({
   tx: ItemSyncTransaction;
 }): Promise<{ id: string; matchReason: string } | null> {
   // 1. Try to match by provider IDs first (IMDB, TMDB, etc.) - most reliable
-  if (newItem.providerIds && typeof newItem.providerIds === "object") {
-    const providerIds = newItem.providerIds as Record<string, string>;
-
-    // Get all deleted items for this server that have provider IDs
+  const identityKeys = new Set(
+    getIdentityKeys({
+      type: newItem.type,
+      providerIds: newItem.providerIds,
+    })
+  );
+  if (identityKeys.size > 0) {
     const deletedItemsWithProviders = await tx
-      .select({ id: items.id, providerIds: items.providerIds })
+      .select({
+        id: items.id,
+        type: items.type,
+        providerIds: items.providerIds,
+      })
       .from(items)
       .where(
         and(
           eq(items.serverId, newItem.serverId),
+          eq(items.type, newItem.type),
           isNotNull(items.deletedAt),
           isNotNull(items.providerIds)
         )
       );
 
     for (const deletedItem of deletedItemsWithProviders) {
-      if (
-        !deletedItem.providerIds ||
-        typeof deletedItem.providerIds !== "object"
-      ) {
-        continue;
-      }
-
-      const deletedProviderIds = deletedItem.providerIds as Record<
-        string,
-        string
-      >;
-
-      // Check if any provider ID matches
-      for (const [provider, id] of Object.entries(providerIds)) {
-        if (id && deletedProviderIds[provider] === id) {
-          return { id: deletedItem.id, matchReason: `${provider}:${id}` };
-        }
+      const matchReason = getIdentityKeys(deletedItem).find((key) =>
+        identityKeys.has(key)
+      );
+      if (matchReason) {
+        return { id: deletedItem.id, matchReason };
       }
     }
   }

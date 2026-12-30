@@ -22,7 +22,12 @@ import {
   sessions,
   type Server,
 } from "@streamystats/database";
-import { JellyfinClient, type JellyfinBaseItemDto } from "../client";
+import {
+  JellyfinClient,
+  type JellyfinBaseItemDto,
+  type MinimalJellyfinItem,
+} from "../client";
+import { cleanupDeletedItems } from "./deleted-items";
 import { performFullSync } from "./index";
 import { syncItems, syncRecentlyAddedItems } from "./items";
 
@@ -134,17 +139,25 @@ describe.skipIf(!testDatabaseUrl)(
       }
     });
 
-    async function seedHistory() {
+    async function seedHistory({
+      type = "Movie",
+      providerIds = replacement.ProviderIds,
+      deletedAt = new Date(),
+    }: {
+      type?: string;
+      providerIds?: Record<string, string>;
+      deletedAt?: Date | null;
+    } = {}) {
       await db.insert(items).values({
         id: oldId,
         serverId: server.id,
         libraryId,
         name: "Old movie",
-        type: "Movie",
+        type,
         isFolder: false,
         rawData: {},
-        providerIds: replacement.ProviderIds,
-        deletedAt: new Date(),
+        providerIds,
+        deletedAt,
       });
       await db.insert(sessions).values({
         id: `session-${oldId}`,
@@ -162,6 +175,42 @@ describe.skipIf(!testDatabaseUrl)(
         .insert(hiddenRecommendations)
         .values({ serverId: server.id, itemId: oldId, userId: "test-user" });
     }
+
+    async function historyItemIds() {
+      const played = await db
+        .select({ itemId: sessions.itemId })
+        .from(sessions)
+        .where(eq(sessions.serverId, server.id));
+      const hidden = await db
+        .select({ itemId: hiddenRecommendations.itemId })
+        .from(hiddenRecommendations)
+        .where(eq(hiddenRecommendations.serverId, server.id));
+      return {
+        played: played.map((row) => row.itemId),
+        hidden: hidden.map((row) => row.itemId),
+      };
+    }
+
+    // Two titles that share an id without being the same title
+    const differentTitles: Array<{
+      name: string;
+      type: string;
+      oldIds: Record<string, string>;
+      newIds: Record<string, string>;
+    }> = [
+      {
+        name: "another movie of the same collection",
+        type: "Movie",
+        oldIds: { Imdb: "tt0371746", Tmdb: "1726", TmdbCollection: "131292" },
+        newIds: { Imdb: "tt1228705", Tmdb: "10138", TmdbCollection: "131292" },
+      },
+      {
+        name: "a series with the movie's number",
+        type: "Series",
+        oldIds: { Tmdb: "1399" },
+        newIds: { Tmdb: "1399" },
+      },
+    ];
 
     async function rejectOldItemDeletion() {
       await db.execute(sql`
@@ -210,6 +259,27 @@ describe.skipIf(!testDatabaseUrl)(
         expect(repeated.metrics.itemsUnchanged).toBe(1);
       });
 
+      for (const { name, type, oldIds, newIds } of differentTitles) {
+        test(`${mode} sync leaves history alone when adding ${name}`, async () => {
+          await seedHistory({ providerIds: oldIds });
+          replacement.Type = type;
+          replacement.ProviderIds = newIds;
+          const result = await sync();
+          expect(result.status).toBe("success");
+          expect(result.metrics.itemsInserted).toBe(1);
+          expect(await historyItemIds()).toEqual({
+            played: [oldId],
+            hidden: [oldId],
+          });
+          expect(
+            await db
+              .select({ id: items.id })
+              .from(items)
+              .where(and(eq(items.serverId, server.id), eq(items.id, oldId))),
+          ).toHaveLength(1);
+        });
+      }
+
       test(`${mode} sync rolls back the target and all history changes if deletion fails`, async () => {
         await seedHistory();
         await rejectOldItemDeletion();
@@ -249,6 +319,74 @@ describe.skipIf(!testDatabaseUrl)(
         ).toEqual([{ itemId: replacement.Id }]);
       });
     }
+
+    describe("cleanup of an item that is gone from Jellyfin", () => {
+      async function cleanup({
+        type,
+        providerIds,
+      }: {
+        type: string;
+        providerIds: Record<string, string>;
+      }) {
+        const listed: MinimalJellyfinItem = {
+          Id: replacement.Id,
+          Name: "Listed item",
+          Type: type,
+          ProviderIds: providerIds,
+        };
+        await db.insert(items).values({
+          id: listed.Id,
+          serverId: server.id,
+          libraryId,
+          name: listed.Name,
+          type,
+          isFolder: false,
+          rawData: {},
+          providerIds,
+        });
+        spyOn(JellyfinClient.prototype, "isServerHealthy").mockResolvedValue(
+          true,
+        );
+        spyOn(JellyfinClient.prototype, "getAllItemsMinimal").mockResolvedValue([
+          listed,
+        ]);
+
+        const result = await cleanupDeletedItems(server);
+        expect(result.status).toBe("success");
+        const [old] = await db
+          .select({ deletedAt: items.deletedAt })
+          .from(items)
+          .where(and(eq(items.serverId, server.id), eq(items.id, oldId)));
+        expect(old?.deletedAt).toBeInstanceOf(Date);
+        return result.metrics;
+      }
+
+      test("moves its history to the same title under a new id", async () => {
+        await seedHistory({
+          providerIds: { Tmdb: "1726", TmdbCollection: "131292" },
+          deletedAt: null,
+        });
+        const metrics = await cleanup({
+          type: "Movie",
+          providerIds: { Tmdb: "1726", TmdbCollection: "131292" },
+        });
+        expect(metrics.itemsMigrated).toBe(1);
+        expect(await historyItemIds()).toEqual({
+          played: [replacement.Id],
+          hidden: [replacement.Id],
+        });
+      });
+
+      for (const { name, type, oldIds, newIds } of differentTitles) {
+        test(`keeps its plays when Jellyfin still has ${name}`, async () => {
+          await seedHistory({ providerIds: oldIds, deletedAt: null });
+          const metrics = await cleanup({ type, providerIds: newIds });
+          expect(metrics.itemsMigrated).toBe(0);
+          expect(metrics.itemsSoftDeleted).toBe(1);
+          expect((await historyItemIds()).played).toEqual([oldId]);
+        });
+      }
+    });
 
     test("full sync reports partial failure and actual item counts while preserving successful items", async () => {
       await seedHistory();
