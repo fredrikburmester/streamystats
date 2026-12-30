@@ -79,6 +79,7 @@ interface UserHistoryOptions {
   deviceName?: string;
   clientName?: string;
   playMethod?: string;
+  viewerUserId?: string;
 }
 
 /**
@@ -280,8 +281,14 @@ export const getUserHistory = async (
     deviceName,
     clientName,
     playMethod,
+    viewerUserId,
   } = options;
   const offset = (page - 1) * perPage;
+
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   // Build query conditions for specific user
   const conditions: SQL[] = [
@@ -289,6 +296,9 @@ export const getUserHistory = async (
     eq(sessions.userId, userId),
     isNotNull(sessions.itemId),
   ];
+  if (itemLibraryExclusion) {
+    conditions.push(itemLibraryExclusion);
+  }
 
   // Add search condition if provided
   if (search) {

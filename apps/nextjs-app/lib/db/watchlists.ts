@@ -10,6 +10,7 @@ import {
   watchlists,
 } from "@streamystats/database";
 import { and, asc, count, desc, eq, or, type SQL, sql } from "drizzle-orm";
+import { getStatisticsExclusions } from "./exclusions";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 export type SortOrder = "custom" | "name" | "dateAdded" | "releaseDate";
@@ -63,22 +64,52 @@ export interface WatchlistWithItemsLite
 }
 
 /**
+ * The items of a watchlist a viewer can open, or undefined for all of them. A
+ * watchlist can be shared with people who have fewer libraries than its owner.
+ * Statistics exclusions alone don't remove anything: someone put these titles
+ * on the list by hand. This matches who can open an item's own page.
+ */
+async function getItemAccessCondition(
+  serverId: number,
+  viewerUserId: string | undefined,
+): Promise<SQL | undefined> {
+  const { allowedLibraryIds, itemLibraryExclusion } =
+    await getStatisticsExclusions(serverId, viewerUserId);
+  return allowedLibraryIds === null ? undefined : itemLibraryExclusion;
+}
+
+function countWatchlistItems(itemAccess: SQL | undefined) {
+  return itemAccess
+    ? sql<number>`COUNT(${watchlistItems.id}) FILTER (WHERE ${itemAccess})`
+    : count(watchlistItems.id);
+}
+
+const watchlistItemJoin = and(
+  eq(watchlistItems.itemId, items.id),
+  eq(watchlistItems.serverId, items.serverId),
+);
+
+/**
  * Get all watchlists for a user (includes their own + public ones from others)
  */
 export const getWatchlistsForUser = async ({
   serverId,
   userId,
+  viewerUserId,
 }: {
   serverId: number;
   userId: string;
+  viewerUserId?: string;
 }): Promise<WatchlistWithItemCount[]> => {
+  const itemAccess = await getItemAccessCondition(serverId, viewerUserId);
   const result = await db
     .select({
       watchlist: watchlists,
-      itemCount: count(watchlistItems.id),
+      itemCount: countWatchlistItems(itemAccess),
     })
     .from(watchlists)
     .leftJoin(watchlistItems, eq(watchlists.id, watchlistItems.watchlistId))
+    .leftJoin(items, watchlistItemJoin)
     .where(
       and(
         eq(watchlists.serverId, serverId),
@@ -130,9 +161,11 @@ export const getWatchlistById = async ({
 export const getPublicWatchlistWithItems = async ({
   watchlistId,
   serverId,
+  viewerUserId,
 }: {
   watchlistId: number;
   serverId: number;
+  viewerUserId?: string;
 }): Promise<
   | (Omit<Watchlist, "searchVector"> & { items: WatchlistItemWithListItem[] })
   | null
@@ -186,7 +219,12 @@ export const getPublicWatchlistWithItems = async ({
         eq(watchlistItems.serverId, items.serverId),
       ),
     )
-    .where(eq(watchlistItems.watchlistId, watchlistId))
+    .where(
+      and(
+        eq(watchlistItems.watchlistId, watchlistId),
+        await getItemAccessCondition(serverId, viewerUserId),
+      ),
+    )
     .orderBy(asc(watchlistItems.position));
 
   return {
@@ -233,11 +271,13 @@ export const getWatchlistByName = async ({
 export const getWatchlistWithItems = async ({
   watchlistId,
   userId,
+  viewerUserId,
   typeFilter,
   sortOrder,
 }: {
   watchlistId: number;
   userId: string;
+  viewerUserId?: string;
   typeFilter?: string;
   sortOrder?: SortOrder;
 }): Promise<WatchlistWithItems | null> => {
@@ -266,7 +306,10 @@ export const getWatchlistWithItems = async ({
       break;
   }
 
-  const whereConditions = [eq(watchlistItems.watchlistId, watchlistId)];
+  const whereConditions = [
+    eq(watchlistItems.watchlistId, watchlistId),
+    await getItemAccessCondition(watchlist.serverId, viewerUserId),
+  ];
   if (typeFilter) {
     whereConditions.push(eq(items.type, typeFilter));
   }
@@ -302,9 +345,11 @@ export const getWatchlistWithItems = async ({
 export const getWatchlistWithItemsLite = async ({
   watchlistId,
   userId,
+  viewerUserId,
 }: {
   watchlistId: number;
   userId: string;
+  viewerUserId?: string;
 }): Promise<WatchlistWithItemsLite | null> => {
   const watchlist = await getWatchlistById({ watchlistId, userId });
 
@@ -349,7 +394,12 @@ export const getWatchlistWithItemsLite = async ({
         eq(watchlistItems.serverId, items.serverId),
       ),
     )
-    .where(eq(watchlistItems.watchlistId, watchlistId))
+    .where(
+      and(
+        eq(watchlistItems.watchlistId, watchlistId),
+        await getItemAccessCondition(watchlist.serverId, viewerUserId),
+      ),
+    )
     .orderBy(asc(watchlistItems.position));
 
   return {
@@ -366,8 +416,12 @@ export const getWatchlistWithItemsLite = async ({
  */
 export const getWatchlistPreviewItems = async ({
   watchlistId,
+  serverId,
+  viewerUserId,
 }: {
   watchlistId: number;
+  serverId: number;
+  viewerUserId?: string;
 }): Promise<ItemSummary[]> => {
   const result = await db
     .select({ item: itemSummaryColumns })
@@ -379,7 +433,12 @@ export const getWatchlistPreviewItems = async ({
         eq(watchlistItems.serverId, items.serverId),
       ),
     )
-    .where(eq(watchlistItems.watchlistId, watchlistId))
+    .where(
+      and(
+        eq(watchlistItems.watchlistId, watchlistId),
+        await getItemAccessCondition(serverId, viewerUserId),
+      ),
+    )
     .orderBy(asc(watchlistItems.position))
     .limit(4);
 
@@ -460,16 +519,20 @@ export type WatchlistWithItemCountSanitized = Omit<
 
 export const getPromotedWatchlists = async ({
   serverId,
+  viewerUserId,
 }: {
   serverId: number;
+  viewerUserId?: string;
 }): Promise<WatchlistWithItemCountSanitized[]> => {
+  const itemAccess = await getItemAccessCondition(serverId, viewerUserId);
   const result = await db
     .select({
       watchlist: watchlists,
-      itemCount: count(watchlistItems.id),
+      itemCount: countWatchlistItems(itemAccess),
     })
     .from(watchlists)
     .leftJoin(watchlistItems, eq(watchlists.id, watchlistItems.watchlistId))
+    .leftJoin(items, watchlistItemJoin)
     .where(
       and(eq(watchlists.serverId, serverId), eq(watchlists.isPromoted, true)),
     )

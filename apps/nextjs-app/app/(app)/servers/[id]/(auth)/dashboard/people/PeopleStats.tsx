@@ -5,6 +5,7 @@ import {
   getTopPeopleByPlayCount,
   getTopPeopleByWatchTime,
 } from "@/lib/db/people-stats";
+import { getViewerUserId } from "@/lib/db/users";
 import type { ServerPublic } from "@/lib/types";
 import { DirectorActorCombinations } from "./DirectorActorCombinations";
 import { PeopleSection } from "./PeopleSection";
@@ -16,6 +17,8 @@ interface Props {
 }
 
 export async function PeopleStats({ server, mediaType, playCountSort }: Props) {
+  const viewerUserId = await getViewerUserId();
+
   const [
     topActorsByWatchTime,
     topActorsByPlayCount,
@@ -25,19 +28,39 @@ export async function PeopleStats({ server, mediaType, playCountSort }: Props) {
     topDirectorsByLibrary,
     directorActorCombos,
   ] = await Promise.all([
-    getTopPeopleByWatchTime(server.id, "Actor", mediaType, 20),
-    getTopPeopleByPlayCount(server.id, "Actor", mediaType, 20, playCountSort),
-    getTopPeopleByLibraryPresence(server.id, "Actor", mediaType, 20),
-    getTopPeopleByWatchTime(server.id, "Director", mediaType, 20),
+    getTopPeopleByWatchTime(server.id, "Actor", mediaType, 20, viewerUserId),
+    getTopPeopleByPlayCount(
+      server.id,
+      "Actor",
+      mediaType,
+      20,
+      playCountSort,
+      viewerUserId,
+    ),
+    getTopPeopleByLibraryPresence(
+      server.id,
+      "Actor",
+      mediaType,
+      20,
+      viewerUserId,
+    ),
+    getTopPeopleByWatchTime(server.id, "Director", mediaType, 20, viewerUserId),
     getTopPeopleByPlayCount(
       server.id,
       "Director",
       mediaType,
       20,
       playCountSort,
+      viewerUserId,
     ),
-    getTopPeopleByLibraryPresence(server.id, "Director", mediaType, 20),
-    getTopDirectorActorCombinations(server.id, mediaType, 15),
+    getTopPeopleByLibraryPresence(
+      server.id,
+      "Director",
+      mediaType,
+      20,
+      viewerUserId,
+    ),
+    getTopDirectorActorCombinations(server.id, mediaType, 15, viewerUserId),
   ]);
 
   return (

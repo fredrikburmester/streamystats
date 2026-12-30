@@ -269,10 +269,11 @@ function parseQueryParams(searchParams: URLSearchParams):
 async function buildRecommendationsResponse(args: {
   server: Server;
   user: ApiUser;
+  viewerUserId: string | undefined;
   params: Omit<ResolvedParams, "serverId" | "serverName">;
   timeWindow: { start?: Date; end?: Date };
 }) {
-  const { server, user, params, timeWindow } = args;
+  const { server, user, viewerUserId, params, timeWindow } = args;
 
   const fetchLimit = Math.min(200, Math.max(params.limit * 4, params.limit));
 
@@ -289,6 +290,7 @@ async function buildRecommendationsResponse(args: {
         start: timeWindow.start,
         end: timeWindow.end,
       },
+      viewerUserId,
     });
   }
 
@@ -297,6 +299,7 @@ async function buildRecommendationsResponse(args: {
       serverId: server.id,
       userId: user.id,
       limit: fetchLimit,
+      viewerUserId,
     });
   }
 
@@ -406,6 +409,7 @@ export async function GET(request: NextRequest) {
   const payload = await buildRecommendationsResponse({
     server,
     user: targetUser,
+    viewerUserId: session.isAdmin ? undefined : session.id,
     params: parsed.params,
     timeWindow: parsed.timeWindow,
   });
@@ -470,6 +474,7 @@ export async function POST(request: NextRequest) {
   const payload = await buildRecommendationsResponse({
     server,
     user: { id: auth.user.id, name: auth.user.name },
+    viewerUserId: auth.user.isAdmin ? undefined : auth.user.id,
     params: parsed.params,
     timeWindow: parsed.timeWindow,
   });

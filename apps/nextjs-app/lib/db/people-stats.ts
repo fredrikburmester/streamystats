@@ -61,6 +61,7 @@ export async function getTopPeopleByLibraryPresence(
   personType: "Actor" | "Director",
   mediaType: MediaTypeFilter,
   limit = 20,
+  viewerUserId?: string,
 ): Promise<PersonLibraryStats[]> {
   "use cache";
   cacheTag("user-analytics");
@@ -68,7 +69,10 @@ export async function getTopPeopleByLibraryPresence(
 
   const serverIdNum = Number(serverId);
 
-  const { itemLibraryExclusion } = await getStatisticsExclusions(serverId);
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const results: PersonLibraryStats[] = [];
 
@@ -203,14 +207,17 @@ export async function getTopPeopleByWatchTime(
   personType: "Actor" | "Director",
   mediaType: MediaTypeFilter,
   limit = 20,
+  viewerUserId?: string,
 ): Promise<PersonStats[]> {
   "use cache";
   cacheTag("user-analytics");
   cacheLife("hours");
   const serverIdNum = Number(serverId);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const results: PersonStats[] = [];
 
@@ -382,6 +389,7 @@ export async function getTopPeopleByPlayCount(
   mediaType: MediaTypeFilter,
   limit = 20,
   sortBy: PlayCountSortBy = "titleCount",
+  viewerUserId?: string,
 ): Promise<PersonStats[]> {
   "use cache";
   cacheTag("user-analytics");
@@ -389,8 +397,10 @@ export async function getTopPeopleByPlayCount(
 
   const serverIdNum = Number(serverId);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const results: PersonStats[] = [];
 
@@ -569,6 +579,7 @@ export async function getTopDirectorActorCombinations(
   serverId: string | number,
   mediaType: MediaTypeFilter,
   limit = 15,
+  viewerUserId?: string,
 ): Promise<DirectorActorCombination[]> {
   "use cache";
   cacheTag("user-analytics");
@@ -576,8 +587,10 @@ export async function getTopDirectorActorCombinations(
 
   const serverIdNum = Number(serverId);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   // Create aliases for the self-join
   const directors = db

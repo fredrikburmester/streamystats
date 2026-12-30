@@ -37,6 +37,7 @@ export interface WrappedParams {
   serverId: number;
   userId: string;
   year: number;
+  viewerUserId?: string;
 }
 
 export interface WrappedOverview {
@@ -264,11 +265,13 @@ export async function getWrappedOverview(
     `wrapped-overview-${params.serverId}-${params.userId}-${params.year}`,
   );
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const whereConditions: SQL[] = [
     eq(sessions.serverId, serverId),
@@ -427,11 +430,13 @@ export async function getWrappedTopItems(
     `wrapped-top-items-${params.serverId}-${params.userId}-${params.year}`,
   );
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const whereConditions: SQL[] = [
     eq(sessions.serverId, serverId),
@@ -577,11 +582,13 @@ export async function getWrappedGenreStats(
   getCacheLifeForYear(params.year);
   cacheTag(`wrapped-genres-${params.serverId}-${params.userId}-${params.year}`);
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const whereConditions: SQL[] = [
     eq(sessions.serverId, serverId),
@@ -646,11 +653,13 @@ export async function getWrappedPeopleStats(
   getCacheLifeForYear(params.year);
   cacheTag(`wrapped-people-${params.serverId}-${params.userId}-${params.year}`);
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   async function getTopPeopleByType(
     personType: "Actor" | "Director",
@@ -813,11 +822,13 @@ export async function getWrappedActivityPatterns(
     `wrapped-activity-${params.serverId}-${params.userId}-${params.year}`,
   );
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const whereConditions: SQL[] = [
     eq(sessions.serverId, serverId),
@@ -997,11 +1008,13 @@ export async function getWrappedTypeBreakdown(
     `wrapped-type-breakdown-${params.serverId}-${params.userId}-${params.year}`,
   );
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const whereConditions: SQL[] = [
     eq(sessions.serverId, serverId),
@@ -1064,11 +1077,13 @@ export async function getWrappedRewatchStats(
     `wrapped-rewatch-${params.serverId}-${params.userId}-${params.year}`,
   );
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   const whereConditions: SQL[] = [
     eq(sessions.serverId, serverId),
@@ -1171,11 +1186,13 @@ export async function getWrappedGenrePercentiles(
     `wrapped-percentiles-${params.serverId}-${params.userId}-${params.year}`,
   );
 
-  const { serverId, userId, year } = params;
+  const { serverId, userId, year, viewerUserId } = params;
   const { start, end } = getYearDateRange(year);
 
-  const { userExclusion, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId);
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
 
   // Get user's genre stats
   const userWhereConditions: SQL[] = [

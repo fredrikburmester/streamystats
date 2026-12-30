@@ -1,5 +1,6 @@
 import { db, itemPeople, items, people } from "@streamystats/database";
 import { and, desc, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import { getStatisticsExclusions } from "./exclusions";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 export interface ItemPeopleSearchCredit {
@@ -71,12 +72,14 @@ export async function findItemsByPerson({
   creditType,
   type,
   limit,
+  viewerUserId,
 }: {
   serverId: number;
   personNames: string[];
   creditType: "Actor" | "Director" | "Writer" | "Producer" | "all";
   type: SearchItemType;
   limit: number;
+  viewerUserId?: string;
 }): Promise<ItemPeopleSearchResult[]> {
   const normalizedNames = personNames
     .map((name) => name.trim())
@@ -86,12 +89,17 @@ export async function findItemsByPerson({
     return [];
   }
 
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
   const conditions = [
     eq(itemPeople.serverId, serverId),
     eq(people.serverId, serverId),
     eq(items.serverId, serverId),
     or(...normalizedNames.map((name) => ilike(people.name, `%${name}%`))),
     isNull(items.deletedAt),
+    itemLibraryExclusion,
   ];
 
   if (creditType !== "all") {
@@ -137,18 +145,25 @@ export async function findItemsByCharacter({
   characterName,
   type,
   limit,
+  viewerUserId,
 }: {
   serverId: number;
   characterName: string;
   type: SearchItemType;
   limit: number;
+  viewerUserId?: string;
 }): Promise<ItemPeopleSearchResult[]> {
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
   const conditions = [
     eq(itemPeople.serverId, serverId),
     eq(itemPeople.type, "Actor"),
     eq(items.serverId, serverId),
     ilike(itemPeople.role, `%${characterName}%`),
     isNull(items.deletedAt),
+    itemLibraryExclusion,
   ];
 
   if (type !== "all") {

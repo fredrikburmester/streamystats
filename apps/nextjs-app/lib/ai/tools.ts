@@ -1,13 +1,6 @@
 import "server-only";
 
-import {
-  db,
-  items,
-  libraries,
-  servers,
-  sessions,
-  users,
-} from "@streamystats/database";
+import { db, items, servers, sessions, users } from "@streamystats/database";
 import type { Item } from "@streamystats/database/schema";
 import { tool } from "ai";
 import {
@@ -18,16 +11,19 @@ import {
   ilike,
   inArray,
   isNotNull,
+  isNull,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
 import { isUnsupportedDimensionsParamError } from "@/lib/ai/embedding-errors";
 import { getItemEmbeddingComparison } from "@/lib/db/embedding-comparison";
+import { getStatisticsExclusions } from "@/lib/db/exclusions";
 import { getHistoryByFilters } from "@/lib/db/history";
 import {
   findItemsByCharacter,
   findItemsByPerson,
 } from "@/lib/db/item-people-search";
+import { getLibraries } from "@/lib/db/libraries";
 import {
   getSimilarItemsForItem,
   getSimilarStatistics,
@@ -342,6 +338,22 @@ export function createChatTools(
   userId: string,
   isAdmin: boolean = false,
 ) {
+  // The model picks the tool arguments, so whose libraries count is set here
+  const viewerUserId = isAdmin ? undefined : userId;
+
+  /** Items the tools may name: still in Jellyfin, in a library the user can open. */
+  async function getVisibleItemConditions() {
+    const { itemLibraryExclusion } = await getStatisticsExclusions(
+      serverId,
+      viewerUserId,
+    );
+    return [
+      eq(items.serverId, serverId),
+      isNull(items.deletedAt),
+      itemLibraryExclusion,
+    ];
+  }
+
   return {
     getUserMostWatchedMovies: tool({
       description:
@@ -355,6 +367,7 @@ export function createChatTools(
         const result = await getMostWatchedItems({
           serverId,
           userId,
+          viewerUserId,
           startDate,
           endDate,
         });
@@ -388,6 +401,7 @@ export function createChatTools(
         const result = await getMostWatchedItems({
           serverId,
           userId,
+          viewerUserId,
           startDate,
           endDate,
         });
@@ -418,6 +432,7 @@ export function createChatTools(
           serverId,
           userId,
           limit: limit * 2,
+          viewerUserId,
         });
 
         const filtered =
@@ -498,7 +513,7 @@ export function createChatTools(
         type: "Movie" | "Series" | "all";
       }) => {
         const conditions = [
-          eq(items.serverId, serverId),
+          ...(await getVisibleItemConditions()),
           isNotNull(items.dateCreated),
         ];
         if (type !== "all") {
@@ -547,7 +562,7 @@ export function createChatTools(
         limit: number;
       }) => {
         const conditions = [
-          eq(items.serverId, serverId),
+          ...(await getVisibleItemConditions()),
           ilike(items.name, `%${query}%`),
         ];
         if (type !== "all") {
@@ -612,6 +627,7 @@ export function createChatTools(
           creditType,
           type,
           limit,
+          viewerUserId,
         });
 
         return {
@@ -657,6 +673,7 @@ export function createChatTools(
           characterName,
           type,
           limit,
+          viewerUserId,
         });
 
         return {
@@ -722,6 +739,7 @@ export function createChatTools(
           endDate,
           userId: effectiveUserId,
           itemType: itemType || "all",
+          viewerUserId,
         });
 
         return {
@@ -788,6 +806,7 @@ export function createChatTools(
           startDate,
           endDate,
           limit: Math.min(limit || 50, MAX_HISTORY_ITEMS),
+          viewerUserId,
         });
 
         return {
@@ -902,11 +921,12 @@ export function createChatTools(
         }
 
         const [currentUserRecs, otherUserRecs] = await Promise.all([
-          getSimilarStatistics({ serverId, userId, limit: 50 }),
+          getSimilarStatistics({ serverId, userId, limit: 50, viewerUserId }),
           getSimilarStatistics({
             serverId,
             userId: otherUser.id,
             limit: 50,
+            viewerUserId,
           }),
         ]);
 
@@ -918,6 +938,7 @@ export function createChatTools(
           .slice(0, limit);
 
         if (sharedRecs.length < limit) {
+          const visibleItems = await getVisibleItemConditions();
           const currentUserWatched = await db
             .select({ itemId: sessions.itemId })
             .from(sessions)
@@ -952,7 +973,7 @@ export function createChatTools(
               .where(
                 and(
                   inArray(items.id, bothWatched.slice(0, 20)),
-                  eq(items.serverId, serverId),
+                  ...visibleItems,
                 ),
               );
 
@@ -981,7 +1002,7 @@ export function createChatTools(
                 .from(items)
                 .where(
                   and(
-                    eq(items.serverId, serverId),
+                    ...visibleItems,
                     inArray(items.type, ["Movie", "Series"]),
                     sql`${items.genres} && ARRAY[${sql.join(
                       topGenres.map((g) => sql`${g}`),
@@ -1034,10 +1055,7 @@ export function createChatTools(
       description: "Get list of media libraries on the server",
       inputSchema: z.object({}),
       execute: async () => {
-        const libs = await db
-          .select()
-          .from(libraries)
-          .where(eq(libraries.serverId, serverId));
+        const libs = await getLibraries({ serverId, userId: viewerUserId });
 
         return {
           libraries: libs.map((l) => ({
@@ -1075,7 +1093,7 @@ export function createChatTools(
           .from(items)
           .where(
             and(
-              eq(items.serverId, serverId),
+              ...(await getVisibleItemConditions()),
               ilike(items.name, `%${itemName}%`),
               inArray(items.type, ["Movie", "Series"]),
             ),
@@ -1095,6 +1113,7 @@ export function createChatTools(
           serverId,
           sourceItem.id,
           limit,
+          viewerUserId,
         );
 
         const enrichedSimilar = similarItems.map((r) => {
@@ -1155,7 +1174,7 @@ export function createChatTools(
         limit: number;
       }) => {
         const conditions = [
-          eq(items.serverId, serverId),
+          ...(await getVisibleItemConditions()),
           sql`${genre} = ANY(${items.genres})`,
         ];
         if (type !== "all") {
@@ -1205,7 +1224,7 @@ export function createChatTools(
         minRating: number;
       }) => {
         const conditions = [
-          eq(items.serverId, serverId),
+          ...(await getVisibleItemConditions()),
           isNotNull(items.communityRating),
           sql`${items.communityRating} >= ${minRating}`,
         ];
@@ -1265,7 +1284,7 @@ export function createChatTools(
             lowered.includes("xmas") ||
             lowered.includes("holiday");
 
-          const conditions = [eq(items.serverId, serverId)];
+          const conditions = await getVisibleItemConditions();
           if (type !== "all") {
             conditions.push(eq(items.type, type));
           } else {
@@ -1312,7 +1331,7 @@ export function createChatTools(
         const similarity = sql<number>`1 - (${distance})`;
 
         const conditions = [
-          eq(items.serverId, serverId),
+          ...(await getVisibleItemConditions()),
           isNotNull(items.embedding),
           dimensionFilter,
         ];

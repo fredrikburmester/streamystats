@@ -3,6 +3,7 @@ import "server-only";
 import { db, items, sessions } from "@streamystats/database";
 import { and, desc, eq, isNotNull, sql, sum } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
+import { getStatisticsExclusions } from "./exclusions";
 import { isBetterDisplayName, normalizeGenre } from "./genres";
 
 export interface TasteProfile {
@@ -105,6 +106,7 @@ export async function getUserTasteProfile(
   serverId: number,
   userId: string,
   userName: string,
+  viewerUserId?: string,
 ): Promise<TasteProfile> {
   "use cache";
   cacheTag("user-analytics");
@@ -142,6 +144,11 @@ export async function getUserTasteProfile(
 
   const totalItemCount = Number(totalItemsResult[0]?.count) || 0;
 
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
+
   // Get items WITH embeddings for fingerprint generation
   const watchedItems = await db
     .select({
@@ -163,6 +170,7 @@ export async function getUserTasteProfile(
         eq(sessions.userId, userId),
         isNotNull(items.embedding),
         isNotNull(sessions.playDuration),
+        itemLibraryExclusion,
       ),
     )
     .groupBy(items.serverId, items.id)

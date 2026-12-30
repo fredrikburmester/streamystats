@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/Container";
 import { PageTitle } from "@/components/PageTitle";
 import { getServer } from "@/lib/db/server";
-import { getMe } from "@/lib/db/users";
+import { getMe, getViewerUserId } from "@/lib/db/users";
 import { getWatchlistsForUser } from "@/lib/db/watchlists";
 import { CreateWatchlistButton } from "./CreateWatchlistButton";
 import { WatchlistsTable } from "./WatchlistsTable";
@@ -28,6 +28,7 @@ export default async function WatchlistsPage({
   const watchlists = await getWatchlistsForUser({
     serverId: server.id,
     userId: me.id,
+    viewerUserId: await getViewerUserId(),
   });
 
   return (

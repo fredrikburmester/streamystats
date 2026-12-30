@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Container } from "@/components/Container";
 import { getServer } from "@/lib/db/server";
-import { getMe, isUserAdmin } from "@/lib/db/users";
+import { getMe, getViewerUserId, isUserAdmin } from "@/lib/db/users";
 import { getWatchlistWithItemsLite } from "@/lib/db/watchlists";
 import { WatchlistHeader } from "./WatchlistHeader";
 import { WatchlistItems } from "./WatchlistItems";
@@ -35,6 +35,7 @@ export default async function WatchlistDetailPage({
   const watchlist = await getWatchlistWithItemsLite({
     watchlistId: watchlistIdNum,
     userId: me.id,
+    viewerUserId: await getViewerUserId(),
   });
 
   if (!watchlist) {

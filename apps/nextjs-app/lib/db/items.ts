@@ -113,7 +113,7 @@ export const getItemDetails = async ({
   }
 
   // Check library access for restricted users (respects both server and user exclusions)
-  if (viewerUserId && item.libraryId) {
+  if (viewerUserId !== undefined && item.libraryId) {
     const { allowedLibraryIds, itemLibraryExclusion } =
       await getStatisticsExclusions(item.serverId, viewerUserId);
     if (allowedLibraryIds !== null) {

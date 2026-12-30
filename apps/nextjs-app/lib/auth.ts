@@ -6,6 +6,7 @@ import { getMergedUserTarget } from "@streamystats/database";
 import { cookies } from "next/headers";
 import { shouldUseSecureCookies } from "@/lib/secure-cookies";
 import { getServerWithSecrets } from "./db/server";
+import { addUserOnSignIn, type SignedInJellyfinUser } from "./db/users";
 import { parseDeviceName } from "./device";
 import { jellyfinClientHeaders, jellyfinHeaders } from "./jellyfin-auth";
 import { getInternalUrl } from "./server-url";
@@ -131,7 +132,7 @@ const startSession = async (
   serverId: number,
   data: {
     AccessToken: string;
-    User: { Id: string; Name: string; Policy: { IsAdministrator: boolean } };
+    User: SignedInJellyfinUser;
   },
 ): Promise<{ error: string } | undefined> => {
   const accessToken = data.AccessToken;
@@ -143,6 +144,7 @@ const startSession = async (
     };
   }
   const isAdmin = user.Policy.IsAdministrator;
+  await addUserOnSignIn({ serverId, user });
 
   const secure = await shouldUseSecureCookies();
   const maxAge = 30 * 24 * 60 * 60;

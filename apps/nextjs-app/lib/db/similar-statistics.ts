@@ -259,6 +259,7 @@ async function getUserSpecificRecommendations(
         eq(items.type, "Movie"),
         isNotNull(items.embedding),
         isNotNull(sessions.playDuration),
+        itemLibraryExclusion,
         ...sessionTimeConditions,
       ),
     )
@@ -338,6 +339,7 @@ async function getUserSpecificRecommendations(
         eq(items.type, "Movie"),
         isNotNull(items.embedding),
         isNotNull(sessions.playDuration),
+        itemLibraryExclusion,
         ...sessionTimeConditions,
       ),
     )
@@ -585,6 +587,7 @@ export const getSimilarItemsForItem = async (
   serverId: string | number,
   itemId: string,
   limit = 10,
+  viewerUserId?: string,
 ): Promise<RecommendationItem[]> => {
   "use cache";
   cacheTag("user-analytics");
@@ -597,6 +600,10 @@ export const getSimilarItemsForItem = async (
     );
 
     const serverIdNum = Number(serverId);
+    const { itemLibraryExclusion } = await getStatisticsExclusions(
+      serverIdNum,
+      viewerUserId,
+    );
 
     // Get the target item with its embedding
     const targetItem = await db.query.items.findFirst({
@@ -635,6 +642,7 @@ export const getSimilarItemsForItem = async (
           isNotNull(items.embedding),
           dimensionFilter,
           sql`${items.id} != ${itemId}`, // Exclude the target item itself
+          itemLibraryExclusion,
         ),
       )
       .orderBy(asc(distance))
