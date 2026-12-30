@@ -62,6 +62,7 @@ export async function GET(
     serverId: server.id,
     userId: user.id,
     year: yearNum,
+    viewerUserId: isAdmin ? undefined : session.id,
   });
 
   // Generate the appropriate card

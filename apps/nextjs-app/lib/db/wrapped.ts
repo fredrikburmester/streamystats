@@ -37,7 +37,8 @@ export interface WrappedParams {
   serverId: number;
   userId: string;
   year: number;
-  viewerUserId?: string;
+  /** Undefined for admins, who see every library. */
+  viewerUserId: string | undefined;
 }
 
 export interface WrappedOverview {
