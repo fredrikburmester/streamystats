@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.23.3](https://github.com/fredrikburmester/streamystats/compare/v2.23.2...v2.23.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* add up episode plays on season pages ([#671](https://github.com/fredrikburmester/streamystats/issues/671)) ([1ed4cd0](https://github.com/fredrikburmester/streamystats/commit/1ed4cd0ea73221726e1d479467f1b0872afaf622))
+
 ## [2.23.2](https://github.com/fredrikburmester/streamystats/compare/v2.23.1...v2.23.2) (2026-12-27)
 
 
