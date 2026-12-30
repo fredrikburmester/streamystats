@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "nextjs-toploader/app";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -45,6 +46,7 @@ export const SignInForm: React.FC<Props> = ({ server, servers }) => {
     secret: string;
   } | null>(null);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
     defaultValues: {
@@ -73,6 +75,8 @@ export const SignInForm: React.FC<Props> = ({ server, servers }) => {
           toast.error(result.error);
           return;
         }
+        // What an earlier account loaded in this tab isn't for this one
+        queryClient.clear();
         toast.success("Logged in successfully");
         router.push(`/servers/${server.id}/dashboard`);
       } catch (error) {
@@ -85,7 +89,7 @@ export const SignInForm: React.FC<Props> = ({ server, servers }) => {
       }
     }, 3000);
     return () => clearInterval(interval);
-  }, [quickConnect, server.id, router]);
+  }, [quickConnect, server.id, router, queryClient]);
 
   async function startQuickConnect() {
     try {
@@ -114,6 +118,7 @@ export const SignInForm: React.FC<Props> = ({ server, servers }) => {
         toast.error(result.error);
         return;
       }
+      queryClient.clear();
       toast.success("Logged in successfully");
       router.push(`/servers/${server.id}/dashboard`);
     } catch (error) {

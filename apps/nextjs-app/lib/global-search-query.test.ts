@@ -48,9 +48,9 @@ function searchBox() {
   observer.subscribe(() => {});
   let current = "";
   return {
-    type(term: string) {
+    type(term: string, serverId = "1") {
       current = term;
-      observer.setOptions(globalSearchQuery({ serverId: "1", term }));
+      observer.setOptions(globalSearchQuery({ serverId, term }));
     },
     titles: () =>
       observer.getCurrentResult().data?.items.map((item) => item.title),
@@ -116,6 +116,18 @@ describe("global search box", () => {
     expect(box.view()).toBe("results");
     expect(box.view("dragon")).toBe("searching");
     box.type("dragon");
+    expect(box.view()).toBe("searching");
+  });
+
+  test("results don't stay for another server", async () => {
+    const requests = holdRequests();
+    const box = searchBox();
+    box.type("house");
+    requests.get("house")?.respond(Response.json({ data: answer("House") }));
+    await Bun.sleep(5);
+    expect(box.view()).toBe("results");
+    box.type("house", "2");
+    expect(box.titles()).toBeUndefined();
     expect(box.view()).toBe("searching");
   });
 });

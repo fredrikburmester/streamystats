@@ -34,8 +34,11 @@ export function globalSearchQuery({
     networkMode: "always",
     staleTime: 30_000,
     placeholderData: (previous, previousQuery) => {
-      const previousTerm = previousQuery?.queryKey[2] ?? "";
-      return isContinued(previousTerm, term) ? previous : undefined;
+      const [, previousServerId, previousTerm] = previousQuery?.queryKey ?? [];
+      return previousServerId === serverId &&
+        isContinued(previousTerm ?? "", term)
+        ? previous
+        : undefined;
     },
   });
 }
