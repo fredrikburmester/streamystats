@@ -188,6 +188,7 @@ export async function GET(request: Request) {
     const seriesGroupsMap = new Map<string, SeriesGroup>();
 
     for (const deleted of deletedEpisodes) {
+      if (!deleted.deletedAt) continue;
       const seriesKey = `${deleted.seriesName?.toLowerCase()}:${
         deleted.productionYear ?? "unknown"
       }`;
@@ -226,7 +227,7 @@ export async function GET(request: Request) {
           seasonNumber: deleted.seasonNumber,
           episodeNumber: deleted.episodeNumber,
           productionYear: deleted.productionYear,
-          deletedAt: deleted.deletedAt!,
+          deletedAt: deleted.deletedAt,
           sessionsCount,
         },
         activeEpisode: matchingActive
@@ -242,8 +243,9 @@ export async function GET(request: Request) {
           : null,
       };
 
-      if (!seriesGroupsMap.has(seriesKey)) {
-        seriesGroupsMap.set(seriesKey, {
+      let group = seriesGroupsMap.get(seriesKey);
+      if (!group) {
+        group = {
           seriesName: deleted.seriesName ?? "Unknown Series",
           productionYear: deleted.productionYear,
           deletedSeriesId: deleted.seriesId,
@@ -253,10 +255,10 @@ export async function GET(request: Request) {
           totalSessions: 0,
           matchedCount: 0,
           unmatchedCount: 0,
-        });
+        };
+        seriesGroupsMap.set(seriesKey, group);
       }
 
-      const group = seriesGroupsMap.get(seriesKey)!;
       group.episodes.push(episodeMatch);
       group.totalSessions += sessionsCount;
       if (matchingActive) {

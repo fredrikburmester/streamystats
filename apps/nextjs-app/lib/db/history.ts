@@ -53,6 +53,13 @@ function valueFilter(
     : (or(isNull(column), notInArray(column, values)) as SQL);
 }
 
+/** Old links still filter on Series, while plays are recorded per episode. */
+function itemTypeFilter(raw: string): SQL {
+  return valueFilter(items.type, raw, (type) =>
+    type === "Series" ? "Episode" : type,
+  );
+}
+
 export interface HistoryItem {
   session: SessionSummary;
   item: ItemSummary | null;
@@ -162,23 +169,18 @@ export const getHistory = async (
   // Add search filter if provided
   if (search?.trim()) {
     const searchTerm = `%${search.trim()}%`;
-    conditions.push(
-      or(
-        ilike(sessions.itemName, searchTerm),
-        ilike(sessions.userName, searchTerm),
-        ilike(items.name, searchTerm),
-        ilike(items.seriesName, searchTerm),
-      )!,
+    const matches = or(
+      ilike(sessions.itemName, searchTerm),
+      ilike(sessions.userName, searchTerm),
+      ilike(items.name, searchTerm),
+      ilike(items.seriesName, searchTerm),
     );
+    if (matches) conditions.push(matches);
   }
 
   // Add item type filter if provided (requires items join)
   if (filters?.itemType && filters.itemType !== "all") {
-    conditions.push(
-      valueFilter(items.type, filters.itemType, (type) =>
-        type === "Series" ? "Episode" : type,
-      ),
-    );
+    conditions.push(itemTypeFilter(filters.itemType));
   }
 
   // Build the query to get session data with joined item and user information
@@ -301,14 +303,16 @@ export const getUserHistory = async (
   }
 
   // Add search condition if provided
-  if (search) {
-    conditions.push(
-      or(
-        ilike(items.name, `%${search}%`),
-        ilike(sessions.clientName, `%${search}%`),
-        ilike(sessions.deviceName, `%${search}%`),
-      )!,
+  if (search?.trim()) {
+    const searchTerm = `%${search.trim()}%`;
+    const matches = or(
+      ilike(sessions.itemName, searchTerm),
+      ilike(items.name, searchTerm),
+      ilike(items.seriesName, searchTerm),
+      ilike(sessions.clientName, searchTerm),
+      ilike(sessions.deviceName, searchTerm),
     );
+    if (matches) conditions.push(matches);
   }
 
   // Add date range filters
@@ -325,8 +329,8 @@ export const getUserHistory = async (
   }
 
   // Add item type filter
-  if (itemType) {
-    conditions.push(valueFilter(items.type, itemType));
+  if (itemType && itemType !== "all") {
+    conditions.push(itemTypeFilter(itemType));
   }
 
   // Add device name filter

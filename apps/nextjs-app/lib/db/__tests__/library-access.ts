@@ -741,6 +741,33 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
       expect(await shared(admin, true)).toEqual(["Kids", "Shared", "Adult"]);
     });
 
+    test("recommend series as well as movies", async () => {
+      const tools = createChatTools(server.id, restricted, false);
+      const types = async (type: "Movie" | "Series" | "all", limit: number) => {
+        const answer = await tools.getPersonalizedRecommendations.execute?.(
+          { type, limit },
+          options,
+        );
+        return answer && "recommendations" in answer
+          ? answer.recommendations.map((r) => r.type)
+          : undefined;
+      };
+      expect(await types("Series", 1)).toEqual(["Series"]);
+      expect(await types("Movie", 1)).toEqual(["Movie"]);
+      expect(await types("all", 2)).toEqual(["Movie", "Series"]);
+
+      const shared = await tools.getSharedRecommendations.execute?.(
+        { otherUserName: "Everything", limit: 2 },
+        options,
+      );
+      expect(shared).toMatchObject({
+        recommendations: [
+          { type: "Movie", similarity: expect.any(Number) },
+          { type: "Series", similarity: expect.any(Number) },
+        ],
+      });
+    });
+
     test("leave hidden titles out of a semantic search", async () => {
       await db
         .update(servers)

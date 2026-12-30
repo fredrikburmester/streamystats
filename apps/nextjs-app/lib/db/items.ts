@@ -434,13 +434,14 @@ export const getItemUserStats = async ({
     .orderBy(desc(count(sessions.id)));
 
   // Map to expected format and handle missing users gracefully
-  const result = userStats.map((stat) => {
+  const result = userStats.flatMap((stat) => {
+    if (stat.userId === null) return [];
     // Create a user object - use actual user data if available, otherwise create a fallback
     const user = stat.userName
       ? {
-          id: stat.userId!,
+          id: stat.userId,
           name: stat.userName,
-          serverId: stat.userServerId!,
+          serverId: stat.userServerId ?? serverId,
           lastLoginDate: null,
           lastActivityDate: null,
           hasPassword: false,
@@ -484,7 +485,7 @@ export const getItemUserStats = async ({
           updatedAt: stat.userUpdatedAt || new Date(),
         }
       : {
-          id: stat.userId!,
+          id: stat.userId,
           name: "Unknown User",
           serverId: 0,
           lastLoginDate: null,
@@ -590,18 +591,24 @@ export const getItemWatchHistory = async ({
     .orderBy(desc(sessions.startTime))
     .limit(limit);
 
-  return sessionData.map((row) => ({
-    session: row.sessions,
-    user: row.users,
-    watchDate: row.sessions
-      .startTime!.toISOString()
-      .replace(/\.(\d{3})Z$/, (_match, ms) => `.${ms}000Z`),
-    watchDuration: row.sessions.playDuration || 0,
-    completionPercentage: row.sessions.percentComplete || 0,
-    playMethod: row.sessions.playMethod,
-    deviceName: row.sessions.deviceName,
-    clientName: row.sessions.clientName,
-  }));
+  return sessionData.flatMap((row) => {
+    const { startTime } = row.sessions;
+    if (!startTime) return [];
+    return [
+      {
+        session: row.sessions,
+        user: row.users,
+        watchDate: startTime
+          .toISOString()
+          .replace(/\.(\d{3})Z$/, (_match, ms) => `.${ms}000Z`),
+        watchDuration: row.sessions.playDuration || 0,
+        completionPercentage: row.sessions.percentComplete || 0,
+        playMethod: row.sessions.playMethod,
+        deviceName: row.sessions.deviceName,
+        clientName: row.sessions.clientName,
+      },
+    ];
+  });
 };
 
 /**
@@ -799,11 +806,11 @@ export const getSeasonsAndEpisodes = async ({
   const seasonMap = new Map<number, ItemSummary[]>();
 
   for (const episode of allEpisodes) {
-    const seasonNum = episode.parentIndexNumber!;
-    if (!seasonMap.has(seasonNum)) {
-      seasonMap.set(seasonNum, []);
-    }
-    seasonMap.get(seasonNum)!.push(episode);
+    const seasonNum = episode.parentIndexNumber;
+    if (seasonNum === null) continue;
+    const season = seasonMap.get(seasonNum);
+    if (season) season.push(episode);
+    else seasonMap.set(seasonNum, [episode]);
   }
 
   const seasons: SeasonEpisode[] = Array.from(seasonMap.entries())

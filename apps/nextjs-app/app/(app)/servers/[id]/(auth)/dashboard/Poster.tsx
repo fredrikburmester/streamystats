@@ -1,6 +1,6 @@
 "use client";
 
-import { Film, Tv } from "lucide-react";
+import { Film, Music, Tv } from "lucide-react";
 import Image from "next/image";
 import { memo, useEffect, useMemo, useState } from "react";
 import { Blurhash } from "react-blurhash";
@@ -11,22 +11,34 @@ import type { RecommendationCardItem } from "./recommendation-types";
 // Define the possible image types that can be requested
 export type ImageType = "Primary" | "Backdrop" | "Thumb" | "Logo";
 
+const MUSIC_TYPES = ["Audio", "MusicAlbum", "MusicArtist"];
+
+const isMusic = (itemType?: string | null) =>
+  MUSIC_TYPES.includes(itemType ?? "");
+
 /**
  * Utility function to calculate aspect ratio and dimensions for different media types
  *
  * Aspect ratios are determined by both the media type and image type:
  * - Movies with Primary/Logo images: 2:3 (portrait)
+ * - Music with Primary images: 1:1 (square)
  * - Episodes, Backdrops, and Thumbs: 16:9 (landscape)
  * - Other cases: 1:1 (square)
  *
  * @param type The type of image being requested
- * @param isEpisode Whether the item is an episode
+ * @param itemType The type of the item, as Jellyfin names it
  * @returns Object containing CSS aspect ratio
  */
-const getImageDimensions = (type: ImageType, isEpisode: boolean) => {
+const getImageDimensions = (type: ImageType, itemType?: string | null) => {
+  const isEpisode = itemType === "Episode";
   let aspectRatio: string | undefined;
 
-  if ((!isEpisode && type === "Primary") || (type === "Logo" && !isEpisode)) {
+  if (type === "Primary" && isMusic(itemType)) {
+    aspectRatio = "1/1";
+  } else if (
+    (!isEpisode && type === "Primary") ||
+    (type === "Logo" && !isEpisode)
+  ) {
     aspectRatio = "0.71";
   } else if (type === "Backdrop" || type === "Thumb" || isEpisode) {
     aspectRatio = "16/9";
@@ -60,7 +72,7 @@ const PosterComponent = ({
 
   const isEpisode = item.type === "Episode";
   const isRemoved = Boolean(item.deletedAt);
-  const { aspectRatio } = getImageDimensions(preferredImageType, isEpisode);
+  const { aspectRatio } = getImageDimensions(preferredImageType, item.type);
   const containerClassName = `relative ${
     size === "large" ? "w-24" : "w-16"
   } ${className} overflow-hidden rounded-md bg-muted`;
@@ -258,6 +270,8 @@ const PosterComponent = ({
           <div className="flex flex-col items-center gap-1">
             {item.type === "Movie" ? (
               <Film className="h-4 w-4 text-muted-foreground/70" />
+            ) : isMusic(item.type) ? (
+              <Music className="h-4 w-4 text-muted-foreground/70" />
             ) : (
               <Tv className="h-4 w-4 text-muted-foreground/70" />
             )}

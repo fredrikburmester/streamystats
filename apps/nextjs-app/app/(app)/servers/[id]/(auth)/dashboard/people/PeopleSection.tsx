@@ -1,16 +1,17 @@
 "use client";
 
-import { Clock, Film, Library, Play, TrendingUp } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback } from "react";
+import { Clock, Film, Library, Loader2, Play, TrendingUp } from "lucide-react";
+import { useState } from "react";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useQueryParams } from "@/hooks/useQueryParams";
 import type {
   PersonLibraryStats,
   PersonStats,
   PlayCountSortBy,
 } from "@/lib/db/people-stats";
 import type { ServerPublic } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { PersonCard } from "./PersonCard";
 
 export type IconType = "clock" | "play" | "film" | "trending" | "library";
@@ -45,18 +46,13 @@ export function PeopleSection({
   playCountSort,
 }: Props) {
   const Icon = iconMap[iconType];
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { updateQueryParams, isLoading } = useQueryParams();
+  const [pressed, setPressed] = useState<string | undefined>(playCountSort);
 
-  const handleSortChange = useCallback(
-    (value: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("playCountSort", value);
-      router.push(`${pathname}?${params.toString()}`, { scroll: false });
-    },
-    [router, pathname, searchParams],
-  );
+  const handleSortChange = (value: string) => {
+    setPressed(value);
+    updateQueryParams({ playCountSort: value });
+  };
 
   if (!people || people.length === 0) {
     return (
@@ -87,7 +83,17 @@ export function PeopleSection({
           </div>
 
           {variant === "playcount" && playCountSort && (
-            <Tabs value={playCountSort} onValueChange={handleSortChange}>
+            <Tabs
+              value={isLoading ? pressed : playCountSort}
+              onValueChange={handleSortChange}
+              className="flex items-center gap-3"
+            >
+              {isLoading && (
+                <Loader2
+                  aria-label="Loading"
+                  className="h-4 w-4 animate-spin text-muted-foreground"
+                />
+              )}
               <TabsList className="h-8">
                 <TabsTrigger value="titleCount" className="text-xs px-2 py-1">
                   Title Count
@@ -102,7 +108,13 @@ export function PeopleSection({
       </div>
 
       <ScrollArea dir="ltr" className="w-full py-1">
-        <div className="flex gap-4 flex-nowrap px-4 pb-4 w-max">
+        <div
+          aria-busy={isLoading}
+          className={cn(
+            "flex gap-4 flex-nowrap px-4 pb-4 w-max transition-opacity",
+            isLoading && "opacity-50",
+          )}
+        >
           {people.map((person) => (
             <PersonCard
               key={person.id}

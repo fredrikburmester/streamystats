@@ -36,6 +36,8 @@ export default async function PeoplePage({
       <PageTitle title="People Statistics" />
       <PeopleTypeTabs currentMediaType={effectiveMediaType} />
       <Suspense
+        // A new key shows the skeletons while another type loads
+        key={effectiveMediaType}
         fallback={
           <div className="flex flex-col gap-6">
             <Skeleton className="h-72 w-full rounded-lg" />
