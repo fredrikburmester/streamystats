@@ -12,7 +12,7 @@ import {
   sum,
 } from "drizzle-orm";
 import type { NextRequest } from "next/server";
-import type { ItemUserStats } from "@/lib/db/items";
+import { getPlayedItemIds, type ItemUserStats } from "@/lib/db/items";
 import { getServer } from "@/lib/db/server";
 import { isUserAdmin } from "@/lib/db/users";
 
@@ -102,32 +102,25 @@ export async function GET(
     );
   }
 
-  let itemIdsToQuery: string[] = [itemId];
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId: item.serverId,
+    item,
+  });
 
-  // If it's a series, get all episode IDs
-  if (item.type === "Series") {
-    const episodes = await db
-      .select({ id: items.id })
-      .from(items)
-      .where(and(eq(items.type, "Episode"), eq(items.seriesId, itemId)));
-
-    itemIdsToQuery = episodes.map((ep) => ep.id);
-
-    if (itemIdsToQuery.length === 0) {
-      return new Response(
-        JSON.stringify({
-          data: [],
-          pagination: { page, pageSize, total: 0, totalPages: 0 },
-        }),
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "application/json",
-            "Cache-Control": "private, max-age=60",
-          },
+  if (itemIdsToQuery.length === 0) {
+    return new Response(
+      JSON.stringify({
+        data: [],
+        pagination: { page, pageSize, total: 0, totalPages: 0 },
+      }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "private, max-age=60",
         },
-      );
-    }
+      },
+    );
   }
 
   // Build WHERE conditions
