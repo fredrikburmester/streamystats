@@ -101,7 +101,11 @@ export async function POST(request: Request) {
     }
 
     // Validate the API key belongs to an admin on the target Jellyfin server
-    const validation = await validateJellyfinAdmin(url, apiKey);
+    // at the address the job server will use, as url may only work for browsers
+    const validation = await validateJellyfinAdmin(
+      otherFields.internalUrl || url,
+      apiKey,
+    );
     if (!validation.valid) {
       return new Response(
         JSON.stringify({
