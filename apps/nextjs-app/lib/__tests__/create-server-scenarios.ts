@@ -41,23 +41,37 @@ for (const internalUrl of ["", `http://${"a".repeat(1000)}`]) {
 assert.equal(received.length, 2);
 
 // The API route checks the key at the internal URL too
+const checkedKeys: (string | null)[] = [];
 const jellyfin = Bun.serve({
   port: 0,
-  fetch: () => Response.json({ Policy: { IsAdministrator: true } }),
+  fetch: (request) => {
+    checkedKeys.push(request.headers.get("authorization"));
+    return Response.json({ Policy: { IsAdministrator: true } });
+  },
 });
 const internalOnly = {
   ...external,
   url: "http://localhost:1",
   internalUrl: `http://localhost:${jellyfin.port}`,
 };
-const response = await POST(
-  new Request("http://localhost/api/servers", {
-    method: "POST",
-    body: JSON.stringify(internalOnly),
-  }),
-);
-assert.equal(response.status, 201);
+const post = (body: unknown) =>
+  POST(
+    new Request("http://localhost/api/servers", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  );
+assert.equal((await post(internalOnly)).status, 201);
 assert.deepEqual(received[2], internalOnly);
+assert.equal(checkedKeys.length, 1);
+assert.match(checkedKeys[0] ?? "", /fixture/);
+
+// An empty internal URL counts as none, and a refused server isn't a 201
+const reachable = { ...external, url: internalOnly.internalUrl };
+assert.equal((await post({ ...reachable, internalUrl: "" })).status, 201);
+assert.deepEqual(received[3], reachable);
+assert.equal((await post({ ...reachable, name: "a".repeat(201) })).status, 400);
+assert.equal(received.length, 4);
 
 await jellyfin.stop(true);
 await jobServer.stop(true);
