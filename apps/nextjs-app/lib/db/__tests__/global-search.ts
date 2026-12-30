@@ -342,6 +342,14 @@ describe.skipIf(!testUrl)("global search", () => {
       (
         await globalSearch(serverId, "house", viewerId, {}, viewerUserId)
       ).sessions.map((session) => session.href);
+    // Without its title a play has no library, so an excluded one hides it
+    expect(await links()).toEqual(["/history?search=House"]);
+    expect(await links(viewerId)).toHaveLength(1);
+
+    await db
+      .update(servers)
+      .set({ excludedLibraryIds: [] })
+      .where(eq(servers.id, serverId));
     expect(await links()).toEqual([
       "/history?search=House",
       "/history?search=House",
