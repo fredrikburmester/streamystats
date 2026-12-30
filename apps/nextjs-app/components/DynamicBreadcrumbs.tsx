@@ -142,9 +142,12 @@ export const DynamicBreadcrumbs: React.FC = () => {
           </BreadcrumbLink>
         </BreadcrumbItem>
         {pathSegments.map((segment, index) => {
-          const url = `${basePath}/servers/${id}/${pathSegments
-            .slice(0, index + 1)
-            .join("/")}`;
+          // The people are listed on the dashboard, /actors has no page
+          const path =
+            segment === "actors"
+              ? "dashboard/people"
+              : pathSegments.slice(0, index + 1).join("/");
+          const url = `${basePath}/servers/${id}/${path}`;
           return (
             <React.Fragment key={url}>
               <BreadcrumbSeparator />
