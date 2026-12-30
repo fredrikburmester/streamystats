@@ -18,6 +18,7 @@ import {
   sum,
 } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
+import { creditedItemId } from "./episode-credits";
 import { getStatisticsExclusions } from "./exclusions";
 
 export interface PersonStats {
@@ -200,7 +201,7 @@ export async function getTopPeopleByLibraryPresence(
  * Get top people (actors or directors) by total watch time.
  *
  * For Movies: sessions → items (Movie) → item_people → people
- * For Series: sessions → items (Episode) → item_people (on seriesId) → people
+ * For Series: sessions → items (Episode) → item_people (see creditedItemId) → people
  */
 export async function getTopPeopleByWatchTime(
   serverId: string | number,
@@ -303,7 +304,6 @@ export async function getTopPeopleByWatchTime(
       seriesConditions.push(itemLibraryExclusion);
     }
 
-    // For series: join item_people on the seriesId (cast is on Series, not Episode)
     const seriesStats = await db
       .select({
         personId: people.id,
@@ -324,7 +324,7 @@ export async function getTopPeopleByWatchTime(
       .innerJoin(
         itemPeople,
         and(
-          eq(items.seriesId, itemPeople.itemId),
+          eq(itemPeople.itemId, creditedItemId),
           eq(items.serverId, itemPeople.serverId),
         ),
       )
@@ -510,7 +510,7 @@ export async function getTopPeopleByPlayCount(
       .innerJoin(
         itemPeople,
         and(
-          eq(items.seriesId, itemPeople.itemId),
+          eq(itemPeople.itemId, creditedItemId),
           eq(items.serverId, itemPeople.serverId),
         ),
       )
@@ -724,7 +724,6 @@ export async function getTopDirectorActorCombinations(
       seriesConditions.push(itemLibraryExclusion);
     }
 
-    // For series, join on seriesId
     const seriesDirectors = db
       .select({
         itemId: itemPeople.itemId,
@@ -770,8 +769,8 @@ export async function getTopDirectorActorCombinations(
           eq(sessions.serverId, items.serverId),
         ),
       )
-      .innerJoin(seriesDirectors, eq(items.seriesId, seriesDirectors.itemId))
-      .innerJoin(seriesActors, eq(items.seriesId, seriesActors.itemId))
+      .innerJoin(seriesDirectors, eq(seriesDirectors.itemId, creditedItemId))
+      .innerJoin(seriesActors, eq(seriesActors.itemId, creditedItemId))
       .innerJoin(
         directorPeople,
         eq(seriesDirectors.personId, directorPeople.id),

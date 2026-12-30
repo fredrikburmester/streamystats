@@ -27,6 +27,7 @@ import {
 } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
+import { creditedItemId } from "./episode-credits";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 // =============================================================================
@@ -729,7 +730,7 @@ export async function getWrappedPeopleStats(
       });
     }
 
-    // Series stats (join on seriesId for cast)
+    // Series stats
     const seriesConditions: SQL[] = [
       eq(sessions.serverId, serverId),
       eq(sessions.userId, userId),
@@ -764,7 +765,7 @@ export async function getWrappedPeopleStats(
       .innerJoin(
         itemPeople,
         and(
-          eq(items.seriesId, itemPeople.itemId),
+          eq(itemPeople.itemId, creditedItemId),
           eq(items.serverId, itemPeople.serverId),
         ),
       )

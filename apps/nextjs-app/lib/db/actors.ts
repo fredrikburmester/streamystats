@@ -6,8 +6,9 @@ import {
   people,
   sessions,
 } from "@streamystats/database";
-import { and, count, eq, isNotNull, sql, sum } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, sql, sum } from "drizzle-orm";
 import type { ActorDetailsResponse, ActorItem } from "./actor-types";
+import { creditedItemId } from "./episode-credits";
 import { getStatisticsExclusions } from "./exclusions";
 import { itemSummaryColumns } from "./row-columns";
 
@@ -83,75 +84,78 @@ export const getActorDetails = async ({
     return null;
   }
 
-  // Get statistics for each item
-  const itemsWithStats: ActorItem[] = await Promise.all(
-    itemsWithRoles.map(async ({ item, role }) => {
-      // Get stats for this item - handle both Movies and Series
-      let itemIdsToQuery: string[] = [item.id];
-
-      if (item.type === "Series") {
-        // Get all episode IDs for this series
-        const episodes = await db
-          .select({ id: items.id })
-          .from(items)
-          .where(
-            and(
-              eq(items.serverId, serverId),
-              eq(items.type, "Episode"),
-              eq(items.seriesId, item.id),
-            ),
-          );
-        itemIdsToQuery = episodes.map((ep) => ep.id);
-        if (itemIdsToQuery.length === 0) {
-          return {
-            item,
-            role: role ?? undefined,
-            totalViews: 0,
-            totalWatchTime: 0,
-          };
-        }
-      }
-
-      // Build where conditions
-      const whereConditions = [
+  // Every played title the person is credited on. A show itself is never
+  // played, and its plays are those of the episodes the person is in.
+  const plays = await db
+    .select({
+      itemId: items.id,
+      seriesId: items.seriesId,
+      views: count(sessions.id),
+      watchTime: sum(sessions.playDuration),
+    })
+    .from(sessions)
+    .innerJoin(
+      items,
+      and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
+    )
+    .where(
+      and(
         eq(sessions.serverId, serverId),
-        sql`${sessions.itemId} IN (${sql.join(
-          itemIdsToQuery.map((id) => sql`${id}`),
-          sql`, `,
-        )})`,
         isNotNull(sessions.playDuration),
-      ];
+        inArray(
+          sql`CASE WHEN ${items.type} = 'Episode' THEN ${creditedItemId} ELSE ${items.id} END`,
+          db
+            .select({ id: itemPeople.itemId })
+            .from(itemPeople)
+            .where(
+              and(
+                eq(itemPeople.personId, actorId),
+                eq(itemPeople.serverId, serverId),
+              ),
+            ),
+        ),
+        exclusions.userExclusion,
+        exclusions.itemLibraryExclusion,
+      ),
+    )
+    .groupBy(items.id, items.seriesId);
 
-      // Add user exclusion filter
-      if (exclusions.userExclusion) {
-        whereConditions.push(exclusions.userExclusion);
-      }
+  const addUp = (rows: typeof plays) => ({
+    totalViews: rows.reduce((total, row) => total + row.views, 0),
+    totalWatchTime: rows.reduce(
+      (total, row) => total + Number(row.watchTime ?? 0),
+      0,
+    ),
+  });
 
-      const stats = await db
-        .select({
-          totalViews: count(sessions.id),
-          totalWatchTime: sum(sessions.playDuration),
-        })
-        .from(sessions)
-        .where(and(...whereConditions));
-
-      return {
-        item,
-        role: role ?? undefined,
-        totalViews: stats[0]?.totalViews ?? 0,
-        totalWatchTime: Number(stats[0]?.totalWatchTime ?? 0),
-      };
-    }),
+  // Someone with two credits on a title, like its writer and director, has a
+  // row for each
+  const titles = new Map<string, ActorItem>();
+  for (const { item, role } of itemsWithRoles) {
+    if (titles.has(item.id)) continue;
+    titles.set(item.id, {
+      item,
+      role: role ?? undefined,
+      ...addUp(
+        plays.filter((row) =>
+          item.type === "Series"
+            ? row.seriesId === item.id
+            : row.itemId === item.id,
+        ),
+      ),
+    });
+  }
+  const itemsWithStats = [...titles.values()].sort(
+    (a, b) => b.totalWatchTime - a.totalWatchTime,
   );
 
-  // Sort by total watch time descending
-  itemsWithStats.sort((a, b) => b.totalWatchTime - a.totalWatchTime);
-
-  // Calculate totals
-  const totalViews = itemsWithStats.reduce((acc, i) => acc + i.totalViews, 0);
-  const totalWatchTime = itemsWithStats.reduce(
-    (acc, i) => acc + i.totalWatchTime,
-    0,
+  // Added up per play, as a show and its episodes are both among the titles
+  const { totalViews, totalWatchTime } = addUp(
+    plays.filter(
+      (row) =>
+        titles.has(row.itemId) ||
+        (row.seriesId !== null && titles.has(row.seriesId)),
+    ),
   );
 
   // Get the most common type for this person across all their items
