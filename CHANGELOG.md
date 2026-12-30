@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.23.8](https://github.com/fredrikburmester/streamystats/compare/v2.23.7...v2.23.8) (2026-12-30)
+
+
+### Bug Fixes
+
+* call the wrapped list by watch time most watched ([e6e4376](https://github.com/fredrikburmester/streamystats/commit/e6e43760d2fac43c95e0db6bf5e82ca5ff3b4565))
+* count plays of removed titles on a person's page ([d7274fd](https://github.com/fredrikburmester/streamystats/commit/d7274fd4bd7f9f95963fa3f111129340b4a0fa0b))
+* credit actors and directors only with the episodes they are in ([da711b1](https://github.com/fredrikburmester/streamystats/commit/da711b1da256b8c604afb74d26510586bb51ab18))
+* embed the other titles when some can't be embedded ([2ec11e6](https://github.com/fredrikburmester/streamystats/commit/2ec11e6c41451a4ae754792f23cff602f85b2297))
+* filter the history by the days the charts show ([29df3ce](https://github.com/fredrikburmester/streamystats/commit/29df3ced4237ae73d61b4869d808515d3e47df06))
+* find series by name in a user's history ([325e794](https://github.com/fredrikburmester/streamystats/commit/325e794d228f7e4daf4582454ef43ca9623d969f))
+* keep recurring syncs from piling up in the queue ([519bfc5](https://github.com/fredrikburmester/streamystats/commit/519bfc575134b62c79abd7278efe9f1fd813cd51))
+* keep the security map below the mobile menu ([a8207ab](https://github.com/fredrikburmester/streamystats/commit/a8207ab6b2c3e4dca024a13fe45f3767e448b2f0))
+* let a public address be set for proxies that hide it ([628c8d0](https://github.com/fredrikburmester/streamystats/commit/628c8d044b096ed97c29ef4319820de477adcccd))
+* link actors in the breadcrumb to the people page ([54b15d3](https://github.com/fredrikburmester/streamystats/commit/54b15d34aa4853141236ce3052e944667d74d1bf))
+* open the history when a day in the chart is clicked ([5f32f06](https://github.com/fredrikburmester/streamystats/commit/5f32f06152b01c8e47f45c087a47306a575cd008))
+* recommend series as well as movies in the chat ([07f34e5](https://github.com/fredrikburmester/streamystats/commit/07f34e5ca3de2a79b14b870a905d220bd037575c))
+* render the side menu the same on the server and on phones ([cc783a9](https://github.com/fredrikburmester/streamystats/commit/cc783a9063d51594d1696aa3382ea622a3e8fa99))
+* show a library's items when its name is clicked ([693e8d0](https://github.com/fredrikburmester/streamystats/commit/693e8d04e0fbfa67c9520b789048d9828b9ae46b))
+* show album art square, with a music icon when there is none ([d86e45a](https://github.com/fredrikburmester/streamystats/commit/d86e45a2f7424cd38a67f74675cbb6b5d3217fcb))
+* show that the people page is loading ([137dad5](https://github.com/fredrikburmester/streamystats/commit/137dad5fa8518f9ba4c51e21eb8fd4f1a261725d))
+* split statistics into days and hours in the server's time zone ([7dd2f17](https://github.com/fredrikburmester/streamystats/commit/7dd2f1748092fe7ed5c60708639a9f7614b2c63f))
+* stop counting resumed plays as rewatches in wrapped ([c38510b](https://github.com/fredrikburmester/streamystats/commit/c38510b6294e0aa2cb0229b8042fdde0fc17bff0))
+* stop recommending watched series that were added again ([543050d](https://github.com/fredrikburmester/streamystats/commit/543050dd54ff089faad5184fd3250c62aa6fc0dd))
+* use the current location data in the all-in-one image ([9a9050a](https://github.com/fredrikburmester/streamystats/commit/9a9050a49797d8659bc712e80e434f269b91cfd6))
+* use the genres of the series for episodes without any ([6865bd6](https://github.com/fredrikburmester/streamystats/commit/6865bd63df1829ac0e84da134298673bf54ed918))
+
 ## [2.23.7](https://github.com/fredrikburmester/streamystats/compare/v2.23.6...v2.23.7) (2026-12-30)
 
 
