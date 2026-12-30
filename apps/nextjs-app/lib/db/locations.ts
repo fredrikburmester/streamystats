@@ -17,6 +17,13 @@ import {
   unresolvedAnomalyFilters,
 } from "@/lib/anomaly-filters";
 
+// Jellyfin counts activity ids per server, so the id alone also matches another
+// server's activity.
+const isLocationOfActivity = and(
+  eq(activityLocations.serverId, activities.serverId),
+  eq(activityLocations.activityId, activities.id),
+);
+
 export interface LocationPoint {
   latitude: number;
   longitude: number;
@@ -136,7 +143,7 @@ export async function getUserUniqueLocations(
       lastSeen: sql<string>`MAX(${activities.date})`,
     })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .where(
       and(
         eq(activities.userId, userId),
@@ -191,7 +198,7 @@ export async function getUserLocationHistory(
       activityDate: activities.date,
     })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .where(
       and(eq(activities.userId, userId), eq(activities.serverId, serverId)),
     )
@@ -620,7 +627,7 @@ export async function getServerLocations(
       lastSeen: sql<string>`MAX(${activities.date})`,
     })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .leftJoin(users, eq(activities.userId, users.id))
     .where(and(...conditions))
     .groupBy(
@@ -804,7 +811,7 @@ export async function getServerLocationStats(serverId: number): Promise<{
   const totalLocatedResult = await db
     .select({ count: count() })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .where(
       and(
         eq(activities.serverId, serverId),
@@ -817,10 +824,7 @@ export async function getServerLocationStats(serverId: number): Promise<{
   const pendingResult = await db
     .select({ count: count() })
     .from(activities)
-    .leftJoin(
-      activityLocations,
-      eq(activities.id, activityLocations.activityId),
-    )
+    .leftJoin(activityLocations, isLocationOfActivity)
     .where(
       and(
         eq(activities.serverId, serverId),
@@ -833,7 +837,7 @@ export async function getServerLocationStats(serverId: number): Promise<{
   const countriesResult = await db
     .selectDistinct({ country: activityLocations.countryCode })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .where(
       and(
         eq(activities.serverId, serverId),
@@ -845,7 +849,7 @@ export async function getServerLocationStats(serverId: number): Promise<{
   const citiesResult = await db
     .selectDistinct({ city: activityLocations.city })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .where(
       and(
         eq(activities.serverId, serverId),

@@ -28,6 +28,13 @@ const JOB_NAMES = {
 
 export { JOB_NAMES as GEOLOCATION_JOB_NAMES };
 
+// Jellyfin counts activity ids per server, so the id alone also matches another
+// server's activity.
+const isLocationOfActivity = and(
+  eq(activityLocations.serverId, activities.serverId),
+  eq(activityLocations.activityId, activities.id)
+);
+
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
@@ -56,10 +63,7 @@ export async function geolocateActivitiesJob(job: {
         name: activities.name,
       })
       .from(activities)
-      .leftJoin(
-        activityLocations,
-        eq(activities.id, activityLocations.activityId)
-      )
+      .leftJoin(activityLocations, isLocationOfActivity)
       .where(
         and(
           eq(activities.serverId, serverId),
@@ -87,6 +91,7 @@ export async function geolocateActivitiesJob(job: {
       if (!ipAddress) {
         // No IP found, create a record marking it as processed with no geo data
         locationRecords.push({
+          serverId,
           activityId: activity.id,
           ipAddress: "unknown",
           isPrivateIp: true,
@@ -98,6 +103,7 @@ export async function geolocateActivitiesJob(job: {
       const { geo, isPrivateIp } = geolocateIp(ipAddress);
 
       const locationRecord: NewActivityLocation = {
+        serverId,
         activityId: activity.id,
         ipAddress,
         countryCode: geo.countryCode,
@@ -241,7 +247,7 @@ async function detectActivityAnomalies({
       activityDate: activities.date,
     })
     .from(activityLocations)
-    .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+    .innerJoin(activities, isLocationOfActivity)
     .where(
       and(
         eq(activities.userId, userId),
@@ -609,10 +615,7 @@ async function calculateUserFingerprint({
       longitude: activityLocations.longitude,
     })
     .from(activities)
-    .leftJoin(
-      activityLocations,
-      eq(activities.id, activityLocations.activityId)
-    )
+    .leftJoin(activityLocations, isLocationOfActivity)
     .where(
       and(eq(activities.userId, userId), eq(activities.serverId, serverId))
     );

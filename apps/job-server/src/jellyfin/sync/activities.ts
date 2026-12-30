@@ -1,4 +1,4 @@
-import { eq, desc, inArray, sql } from "drizzle-orm";
+import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import {
   db,
   activities,
@@ -509,7 +509,9 @@ async function processActivitiesPage(
     const existingRows = await db
       .select({ id: activities.id })
       .from(activities)
-      .where(inArray(activities.id, allIds));
+      .where(
+        and(eq(activities.serverId, serverId), inArray(activities.id, allIds))
+      );
     const existingIds = new Set(existingRows.map((r) => r.id));
 
     // 2. Bulk validate user IDs (filter out nulls and system user)
@@ -555,14 +557,13 @@ async function processActivitiesPage(
       .insert(activities)
       .values(activityValues)
       .onConflictDoUpdate({
-        target: activities.id,
+        target: [activities.serverId, activities.id],
         set: {
           name: sql`excluded.name`,
           shortOverview: sql`excluded.short_overview`,
           type: sql`excluded.type`,
           date: sql`excluded.date`,
           severity: sql`excluded.severity`,
-          serverId: sql`excluded.server_id`,
           userId: sql`excluded.user_id`,
           itemId: sql`excluded.item_id`,
         },
