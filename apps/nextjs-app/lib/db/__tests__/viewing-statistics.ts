@@ -20,6 +20,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
 const { getActorDetails } = await import("../actors");
+const { getHistory, getUserHistory } = await import("../history");
 const { getItemWatchCountByMonth } = await import("../items");
 const { getLibraryItemsWithStats } = await import("../library-statistics");
 const { getUserHourHistogram } = await import("../locations");
@@ -279,6 +280,15 @@ describe.skipIf(!testUrl)("viewing statistics", () => {
       (await getMostWatchedItems({ ...range, userId })).Movie[0]
         ?.totalPlayCount,
     ).toBe(1);
+    // A day in the chart opens the history of that day
+    for (const { data } of [
+      await getHistory(serverId, 1, 50, undefined, undefined, undefined, range),
+      await getUserHistory(serverId, userId, range),
+    ]) {
+      expect(data.map((row) => row.session.startTime)).toEqual([
+        new Date("2026-01-09T23:30:00Z"),
+      ]);
+    }
     const history = await getTranscodingStatisticsOverTime(
       serverId,
       range.startDate,

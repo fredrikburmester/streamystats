@@ -28,6 +28,8 @@ import {
   type UserSummary,
   userSummaryColumns,
 } from "./row-columns";
+import { getServerTimezone } from "./server-time";
+import { toSessionDateRange } from "./session-date-range";
 
 const historyRowColumns = {
   sessions: sessionSummaryColumns,
@@ -134,17 +136,13 @@ export const getHistory = async (
   }
 
   // Add date range filters
-  if (filters?.startDate) {
-    const start = new Date(filters.startDate);
-    start.setHours(0, 0, 0, 0);
-    conditions.push(gte(sessions.createdAt, start));
-  }
-
-  if (filters?.endDate) {
-    const end = new Date(filters.endDate);
-    end.setHours(23, 59, 59, 999);
-    conditions.push(lte(sessions.createdAt, end));
-  }
+  const { start, end } = toSessionDateRange({
+    startDate: filters?.startDate,
+    endDate: filters?.endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) conditions.push(gte(sessions.startTime, start));
+  if (end) conditions.push(lte(sessions.startTime, end));
 
   // Add user filter
   if (filters?.userId) {
@@ -316,17 +314,13 @@ export const getUserHistory = async (
   }
 
   // Add date range filters
-  if (startDate) {
-    const start = new Date(startDate);
-    start.setHours(0, 0, 0, 0);
-    conditions.push(gte(sessions.startTime, start));
-  }
-
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    conditions.push(lte(sessions.startTime, end));
-  }
+  const { start, end } = toSessionDateRange({
+    startDate,
+    endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) conditions.push(gte(sessions.startTime, start));
+  if (end) conditions.push(lte(sessions.startTime, end));
 
   // Add item type filter
   if (itemType && itemType !== "all") {
@@ -530,17 +524,13 @@ export const getHistoryByFilters = async ({
     conditions.push(eq(sessions.userId, userId));
   }
 
-  if (startDate) {
-    const start = new Date(startDate);
-    start.setHours(0, 0, 0, 0);
-    conditions.push(gte(sessions.startTime, start));
-  }
-
-  if (endDate) {
-    const end = new Date(endDate);
-    end.setHours(23, 59, 59, 999);
-    conditions.push(lte(sessions.startTime, end));
-  }
+  const { start, end } = toSessionDateRange({
+    startDate,
+    endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) conditions.push(gte(sessions.startTime, start));
+  if (end) conditions.push(lte(sessions.startTime, end));
 
   const needsItemJoin =
     itemType && itemType !== "all" && itemType !== undefined;
