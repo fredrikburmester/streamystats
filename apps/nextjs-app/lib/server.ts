@@ -1,8 +1,7 @@
 "use server";
 
-import type { Server } from "@streamystats/database";
 import { z } from "zod/v4";
-import { getServers } from "@/lib/db/server";
+import { getServer, getServers } from "@/lib/db/server";
 import { getSession } from "@/lib/session";
 import type { ServerPublic } from "@/lib/types";
 
@@ -90,27 +89,21 @@ export async function createServer(
 
     const result = (await response.json()) as {
       success: boolean;
-      server: Server;
+      server: { id: number };
       syncJobId: string;
       message: string;
     };
 
-    const {
-      apiKey: _apiKey,
-      embeddingApiKey,
-      chatApiKey,
-      ...rest
-    } = result.server;
+    const server = await getServer({ serverId: result.server.id });
+    if (!server) {
+      return { success: false, details: "The created server was not found" };
+    }
 
     return {
       success: result.success,
       syncJobId: result.syncJobId,
       message: result.message,
-      server: {
-        ...(rest as Omit<ServerPublic, "hasChatApiKey" | "hasEmbeddingApiKey">),
-        hasEmbeddingApiKey: Boolean(embeddingApiKey),
-        hasChatApiKey: Boolean(chatApiKey),
-      },
+      server,
     };
   } catch (error) {
     console.error("Error creating server:", error);

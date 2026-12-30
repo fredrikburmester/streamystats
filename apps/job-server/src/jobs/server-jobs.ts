@@ -60,11 +60,14 @@ export async function addServerJob(job: PgBossJob<AddServerJobData>) {
       job.id,
       "add-server",
       "completed",
-      insertedServers[0],
+      { serverId: insertedServers[0].id },
       processingTime
     );
 
-    return { success: true, server: insertedServers[0] };
+    return {
+      success: true,
+      server: { id: insertedServers[0].id, name: insertedServers[0].name },
+    };
   } catch (error) {
     const processingTime = Date.now() - startTime;
     await logJobResult(

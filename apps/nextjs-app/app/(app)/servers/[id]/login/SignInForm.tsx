@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { initiateQuickConnect, login, loginWithQuickConnect } from "@/lib/auth";
-import type { ServerPublic } from "@/lib/types";
+import type { SignInServer } from "@/lib/types";
 
 const FormSchema = z.object({
   username: z.string(),
@@ -34,8 +34,8 @@ const FormSchema = z.object({
 });
 
 interface Props {
-  server: ServerPublic;
-  servers: ServerPublic[];
+  server: SignInServer;
+  servers: SignInServer[];
 }
 
 export const SignInForm: React.FC<Props> = ({ server, servers }) => {

@@ -19,6 +19,8 @@ export type ServerPublic = Omit<
   hasChatApiKey: boolean;
 };
 
+export type SignInServer = Pick<ServerPublic, "id" | "name" | "url">;
+
 // Type definitions for library statistics
 export interface AggregatedLibraryStatistics {
   movies_count: number;

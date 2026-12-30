@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getServer, getServers } from "@/lib/db/server";
+import { getSignInServers } from "@/lib/db/server";
 import { SignInForm } from "./SignInForm";
 
 export default async function Page({
@@ -18,8 +18,8 @@ export default async function Page({
 
 async function LoginContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const server = await getServer({ serverId: id });
-  const servers = await getServers();
+  const servers = await getSignInServers();
+  const server = servers.find((s) => s.id === Number(id));
 
   if (!server) {
     redirect("/not-found");
