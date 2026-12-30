@@ -43,6 +43,14 @@ const UNPROVEN_GAP_SECONDS = 15;
 // check-ins show that the player is still there. Same limit as Jellyfin's own
 // idle playback check.
 const SILENT_PLAYER_LIMIT_MS = 5 * 60_000;
+// A session seen again after longer than this, as after downtime, is only the
+// same play if its position is about where that play would have been by then.
+const UNSEEN_LIMIT_MS = 5 * 60_000;
+const SAME_PLAY_TOLERANCE_SECONDS = 60;
+// Failed saves are tried again after 10 s, 20 s and so on, for some hours
+const MAX_SAVE_ATTEMPTS = 12;
+const MAX_SAVE_RETRY_DELAY_MS = 60 * 60_000;
+const STOP_TIMEOUT_MS = 5_000;
 
 function setLocalStatementTimeoutSql(ms: number) {
   const safeMs = Math.max(0, Math.floor(ms));
@@ -67,6 +75,8 @@ class SessionPoller {
   private timerId: ReturnType<typeof setTimeout> | null = null;
   private isRunning = false;
   private isTicking = false;
+  private currentTick: Promise<void> = Promise.resolve();
+  private isStateLoaded = false;
   private consecutiveDbErrors = 0;
   private currentPollIntervalMs = POLL_INTERVAL_MS;
   private lastPollAt: number | null = null;
@@ -95,11 +105,11 @@ class SessionPoller {
       jellyfinRetries: JELLYFIN_RETRIES,
     });
 
-    await this.loadPersistedState();
     this.isRunning = true;
 
     // Initial tick
-    await this.tick();
+    this.currentTick = this.tick();
+    await this.currentTick;
 
     // Schedule subsequent ticks
     this.scheduleNextTick();
@@ -117,7 +127,17 @@ class SessionPoller {
       this.timerId = null;
     }
 
-    await this.flushSessions();
+    // Every tick stores the running plays, and the next start picks them up from
+    // there. Saving them here would split each one that outlives the restart.
+    let stopTimer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      stopTimer = setTimeout(resolve, STOP_TIMEOUT_MS);
+    });
+    await Promise.race([this.currentTick, timeout]);
+    clearTimeout(stopTimer);
+    this.trackedSessions.clear();
+    this.lastPersistedSessionCounts.clear();
+    this.isStateLoaded = false;
     log("session-poller", { action: "stopped" });
   }
 
@@ -128,7 +148,7 @@ class SessionPoller {
       this.timerId = null;
     }
     this.timerId = setTimeout(() => {
-      void this.tick().catch((err) => {
+      this.currentTick = this.tick().catch((err) => {
         log("session-poller", { action: "tick-error", error: formatError(err) });
       });
     }, delayMs);
@@ -157,9 +177,11 @@ class SessionPoller {
 
   getActiveSessions(serverId: number): ActiveSessionResponse[] {
     const serverKey = `server_${serverId}`;
-    const tracked = this.trackedSessions.get(serverKey) || new Map();
+    const tracked: Map<string, TrackedSession> =
+      this.trackedSessions.get(serverKey) || new Map();
+    const active = Array.from(tracked.values()).filter((session) => !session.retrySaveAt);
 
-    return Array.from(tracked.values()).map((session) => ({
+    return active.map((session) => ({
       sessionKey: session.sessionKey,
       userJellyfinId: session.userJellyfinId,
       userName: session.userName,
@@ -173,7 +195,7 @@ class SessionPoller {
       seasonId: session.seasonId,
       positionTicks: session.positionTicks,
       runtimeTicks: session.runtimeTicks,
-      playDuration: session.playDuration,
+      playDuration: Math.round(session.playDuration),
       startTime: session.startTime,
       lastActivityDate: session.lastActivityDate,
       isPaused: session.isPaused,
@@ -199,15 +221,25 @@ class SessionPoller {
     const tickStart = Date.now();
 
     try {
+      // Before anything else, as storing the running plays replaces what is there
+      if (!this.isStateLoaded) {
+        await this.loadPersistedState();
+        this.isStateLoaded = true;
+      }
+
       const allServers = await this.listServers();
 
       await Promise.allSettled(
         allServers.map(async (server) => {
           if (!this.isRunning) return;
-          if (!(await this.isServerPollingEnabled(server.id))) return;
 
           try {
-            await this.pollServer(server);
+            if (await this.isServerPollingEnabled(server.id)) {
+              await this.pollServer(server);
+            } else if (this.trackedSessions.get(`server_${server.id}`)?.size) {
+              // Turned off during a play: let it end instead of leaving it open
+              await this.processSessions(server, []);
+            }
           } catch (err) {
             log("session-poller", {
               action: "server-error",
@@ -427,22 +459,15 @@ class SessionPoller {
         Boolean(session.UserId && tracked.userJellyfinId) &&
         session.UserId !== tracked.userJellyfinId;
 
-      if (itemChanged || userChanged || positionReset) {
-        // End current session
-        const endTime = this.getEndTime(tracked, now);
-        const finalDuration = this.getFinalDuration(tracked, endTime);
+      const unseenTooLong = this.isDifferentPlayAfterGap({
+        tracked,
+        positionTicks: currentPosition,
+        now,
+      });
 
-        if (finalDuration > 1) {
-          const percentComplete = this.getPercentComplete(tracked);
-          await this.savePlaybackRecord(
-            server,
-            tracked,
-            finalDuration,
-            percentComplete,
-            percentComplete > 90,
-            endTime
-          );
-        }
+      if (itemChanged || userChanged || positionReset || unseenTooLong) {
+        trackedSessions.delete(sessionKey);
+        await this.endPlay({ server, tracked, trackedSessions, now });
 
         // Start new tracking
         const newTracked = await this.createTrackedSession(server, session, now);
@@ -453,7 +478,9 @@ class SessionPoller {
             ? "item-changed"
             : userChanged
               ? "user-changed"
-              : "position-reset",
+              : positionReset
+                ? "position-reset"
+                : "unseen-too-long",
           serverId: server.id,
           user: newTracked.userName,
           content: newTracked.itemName,
@@ -493,7 +520,7 @@ class SessionPoller {
           serverId: server.id,
           user: tracked.userName,
           content: tracked.itemName,
-          durationSec: updatedDuration,
+          durationSec: Math.round(updatedDuration),
         });
       }
 
@@ -549,37 +576,77 @@ class SessionPoller {
     const now = new Date();
 
     for (const { key, session: tracked } of endedSessions) {
-      const endTime = this.getEndTime(tracked, now);
-      const finalDuration = this.getFinalDuration(tracked, endTime);
-
-      if (finalDuration > 1) {
-        const percentComplete = this.getPercentComplete(tracked);
-        const completed = percentComplete > 90;
-
-        log("session", {
-          action: "ended",
-          serverId: server.id,
-          user: tracked.userName,
-          content: tracked.itemName,
-          durationSec: finalDuration,
-          progressPct: Math.round(percentComplete * 10) / 10,
-          completed,
-        });
-
-        await this.savePlaybackRecord(
-          server,
-          tracked,
-          finalDuration,
-          percentComplete,
-          completed,
-          endTime
-        );
-      }
-
       trackedSessions.delete(key);
+      await this.endPlay({ server, tracked, trackedSessions, now });
     }
 
     return trackedSessions;
+  }
+
+  /** Saves a play that ended, or keeps it in trackedSessions to try again later. */
+  private async endPlay({
+    server,
+    tracked,
+    trackedSessions,
+    now,
+  }: {
+    server: Server;
+    tracked: TrackedSession;
+    trackedSessions: Map<string, TrackedSession>;
+    now: Date;
+  }): Promise<void> {
+    const endTime = this.getEndTime(tracked, now);
+    const finalDuration = this.getFinalDuration(tracked, endTime);
+    if (finalDuration <= 1) return;
+
+    const percentComplete = this.getPercentComplete(tracked);
+    const completed = percentComplete > 90;
+
+    if (!tracked.failedSaves) {
+      log("session", {
+        action: "ended",
+        serverId: server.id,
+        user: tracked.userName,
+        content: tracked.itemName,
+        durationSec: finalDuration,
+        progressPct: Math.round(percentComplete * 10) / 10,
+        completed,
+      });
+    }
+
+    const isSaved = await this.savePlaybackRecord(
+      server,
+      tracked,
+      finalDuration,
+      percentComplete,
+      completed,
+      endTime
+    );
+    if (isSaved) return;
+
+    const failedSaves = (tracked.failedSaves ?? 0) + 1;
+    if (failedSaves >= MAX_SAVE_ATTEMPTS) {
+      log("session", {
+        action: "save-abandoned",
+        serverId: server.id,
+        user: tracked.userName,
+        item: tracked.itemName,
+        attempts: failedSaves,
+      });
+      return;
+    }
+
+    // Under a key of its own, as the device may already be playing something else
+    const retryKey = `ended:${tracked.startTime.toISOString()}:${tracked.sessionKey}`;
+    const retryDelayMs = Math.min(
+      POLL_INTERVAL_MS * 2 ** failedSaves,
+      MAX_SAVE_RETRY_DELAY_MS
+    );
+    trackedSessions.set(retryKey, {
+      ...tracked,
+      failedSaves,
+      retrySaveAt: new Date(now.getTime() + retryDelayMs),
+    });
   }
 
   private async createTrackedSession(
@@ -722,7 +789,7 @@ class SessionPoller {
     percentComplete: number,
     completed: boolean,
     endTime: Date
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await db.transaction(async (tx) => {
         // A merge may outlast the save timeout. Wait for it before starting the
@@ -848,8 +915,8 @@ class SessionPoller {
           log("session", { action: "saved", serverId: server.id, user: tracked.userName });
         }
       });
+      return true;
     } catch (err) {
-      // Log comprehensive error - NO RETRY
       log("session", {
         action: "save-error",
         serverId: server.id,
@@ -857,8 +924,10 @@ class SessionPoller {
         user: tracked.userName,
         item: tracked.itemName,
         durationSec: finalDuration,
+        attempt: (tracked.failedSaves ?? 0) + 1,
         error: formatError(err),
       });
+      return false;
     }
   }
 
@@ -873,9 +942,9 @@ class SessionPoller {
     }
 
     const now = new Date();
-    const rows: NewActiveSession[] = Array.from(sessionsMap.values()).map((s) => ({
+    const rows: NewActiveSession[] = Array.from(sessionsMap).map(([key, s]) => ({
       serverId,
-      sessionKey: s.sessionKey,
+      sessionKey: key,
       payload: this.serializeTrackedSession(s),
       lastSeenAt: now,
       updatedAt: now,
@@ -914,68 +983,26 @@ class SessionPoller {
   }
 
   private async loadPersistedState(): Promise<void> {
-    try {
-      const active = await db.transaction(async (tx) => {
-        await tx.execute(setLocalStatementTimeoutSql(DB_STATEMENT_TIMEOUT_MS));
-        return await tx.select().from(activeSessions);
-      });
+    const active = await db.transaction(async (tx) => {
+      await tx.execute(setLocalStatementTimeoutSql(DB_STATEMENT_TIMEOUT_MS));
+      return await tx.select().from(activeSessions);
+    });
 
-      for (const row of active) {
-        const serverKey = `server_${row.serverId}`;
-        const map = this.trackedSessions.get(serverKey) ?? new Map<string, TrackedSession>();
-        const tracked = this.deserializeTrackedSession(row.payload);
-        if (!tracked) continue;
-        map.set(row.sessionKey, tracked);
-        this.trackedSessions.set(serverKey, map);
-      }
-
-      if (active.length > 0) {
-        log("session-poller", {
-          action: "loaded-sessions",
-          count: active.length,
-          servers: new Set(active.map((r) => r.serverId)).size,
-        });
-      }
-    } catch (err) {
-      log("session-poller", { action: "load-state-error", error: formatError(err) });
+    for (const row of active) {
+      const serverKey = `server_${row.serverId}`;
+      const map = this.trackedSessions.get(serverKey) ?? new Map<string, TrackedSession>();
+      const tracked = this.deserializeTrackedSession(row.payload);
+      if (!tracked) continue;
+      map.set(row.sessionKey, tracked);
+      this.trackedSessions.set(serverKey, map);
     }
-  }
 
-  private async flushSessions(): Promise<void> {
-    try {
-      const serversList = await this.listServers();
-      const byId = new Map<number, Server>();
-      for (const s of serversList) byId.set(s.id, s);
-
-      for (const [serverKey, sessionsMap] of this.trackedSessions.entries()) {
-        const id = Number(serverKey.replace("server_", ""));
-        const server = byId.get(id);
-        if (!server) continue;
-
-        for (const session of sessionsMap.values()) {
-          const endTime = this.getEndTime(session, new Date());
-          const finalDuration = this.getFinalDuration(session, endTime);
-          if (finalDuration <= 1) continue;
-
-          const percentComplete = this.getPercentComplete(session);
-          await this.savePlaybackRecord(
-            server,
-            session,
-            finalDuration,
-            percentComplete,
-            percentComplete > 90,
-            endTime
-          );
-        }
-      }
-
-      await db.transaction(async (tx) => {
-        await tx.execute(setLocalStatementTimeoutSql(DB_STATEMENT_TIMEOUT_MS));
-        await tx.delete(activeSessions);
+    if (active.length > 0) {
+      log("session-poller", {
+        action: "loaded-sessions",
+        count: active.length,
+        servers: new Set(active.map((r) => r.serverId)).size,
       });
-      this.trackedSessions.clear();
-    } catch (err) {
-      log("session-poller", { action: "flush-error", error: formatError(err) });
     }
   }
 
@@ -1020,7 +1047,9 @@ class SessionPoller {
   private countTrackedSessions(): number {
     let total = 0;
     for (const m of this.trackedSessions.values()) {
-      total += m.size;
+      for (const session of m.values()) {
+        if (!session.retrySaveAt) total++;
+      }
     }
     return total;
   }
@@ -1074,6 +1103,10 @@ class SessionPoller {
     const endedSessions: SessionChanges["endedSessions"] = [];
     for (const [key, session] of trackedSessions.entries()) {
       if (currentMap.has(key)) continue;
+      if (session.retrySaveAt) {
+        if (now >= session.retrySaveAt) endedSessions.push({ key, session });
+        continue;
+      }
       // Counted from the first poll that lacked it rather than from when it was
       // last seen, since failed polls in between say nothing about the session
       const missingSince = session.missingSince ?? now;
@@ -1103,7 +1136,7 @@ class SessionPoller {
 
     const elapsedSeconds = Math.max(
       0,
-      Math.floor((now.getTime() - tracked.lastUpdateTime.getTime()) / 1000)
+      (now.getTime() - tracked.lastUpdateTime.getTime()) / 1000
     );
     if (elapsedSeconds <= UNPROVEN_GAP_SECONDS) {
       return tracked.playDuration + elapsedSeconds;
@@ -1111,33 +1144,42 @@ class SessionPoller {
 
     // A longer gap was watched as far as the position moved on during it. If it
     // did not, the play was stopped and resumed.
-    const maxGapSeconds = Math.max(
-      (MISSING_SESSION_GRACE_MS + POLL_INTERVAL_MS) / 1000,
-      Math.ceil((this.currentPollIntervalMs / 1000) * 2)
+    const advancedSeconds = (positionTicks - tracked.positionTicks) / 10_000_000;
+    return (
+      tracked.playDuration +
+      Math.max(UNPROVEN_GAP_SECONDS, Math.min(elapsedSeconds, advancedSeconds))
     );
-    const advancedSeconds = Math.floor(
-      (positionTicks - tracked.positionTicks) / 10_000_000
-    );
-    const watchedSeconds = Math.max(
-      UNPROVEN_GAP_SECONDS,
-      Math.min(elapsedSeconds, advancedSeconds, maxGapSeconds)
-    );
-    return tracked.playDuration + watchedSeconds;
   }
 
+  private isDifferentPlayAfterGap({
+    tracked,
+    positionTicks,
+    now,
+  }: {
+    tracked: TrackedSession;
+    positionTicks: number;
+    now: Date;
+  }): boolean {
+    const unseenMs = now.getTime() - tracked.lastUpdateTime.getTime();
+    if (unseenMs <= UNSEEN_LIMIT_MS) return false;
+
+    const advancedSeconds = (positionTicks - tracked.positionTicks) / 10_000_000;
+    const expectedSeconds = tracked.isPaused ? 0 : unseenMs / 1000;
+    return Math.abs(advancedSeconds - expectedSeconds) > SAME_PLAY_TOLERANCE_SECONDS;
+  }
+
+  /** Play time in whole seconds, as it is saved, for a play that ended at now. */
   getFinalDuration(tracked: TrackedSession, now: Date): number {
     let finalDuration = tracked.playDuration;
     if (!tracked.isPaused && !this.isPlayerSilent(tracked, now)) {
-      const timeDiff = Math.floor(
-        (now.getTime() - tracked.lastUpdateTime.getTime()) / 1000
-      );
+      const timeDiff = (now.getTime() - tracked.lastUpdateTime.getTime()) / 1000;
       const clampedTimeDiff = Math.min(
         Math.max(0, timeDiff),
         UNPROVEN_GAP_SECONDS
       );
       finalDuration += clampedTimeDiff;
     }
-    return finalDuration;
+    return Math.round(finalDuration);
   }
 
   private isPlayerSilent(tracked: TrackedSession, now: Date): boolean {
@@ -1189,6 +1231,7 @@ class SessionPoller {
       lastCheckInSeenAt: toIso(session.lastCheckInSeenAt),
       lastUpdateTime: toIso(session.lastUpdateTime),
       missingSince: null,
+      retrySaveAt: toIso(session.retrySaveAt),
     };
   }
 
@@ -1223,6 +1266,7 @@ class SessionPoller {
         (lastPlaybackCheckIn ? lastUpdateTime : undefined),
       lastUpdateTime,
       missingSince: undefined,
+      retrySaveAt: parseDate(obj.retrySaveAt),
     };
   }
 }

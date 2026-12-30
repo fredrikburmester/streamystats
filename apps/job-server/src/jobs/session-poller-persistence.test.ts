@@ -12,3 +12,12 @@ test("playback persistence resolves items synced after playback starts", () => {
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("running plays and failed saves survive a restart", () => {
+  const result = Bun.spawnSync([
+    process.execPath,
+    fileURLToPath(new URL("./__tests__/session-poller-restart.ts", import.meta.url)),
+  ]);
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});

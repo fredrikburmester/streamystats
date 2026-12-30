@@ -21,7 +21,6 @@ const database = {
     from: (table: unknown) => {
       // Read whole, without a condition
       if (table === schema.activeSessions) return Promise.resolve(activeRows);
-      if (table === schema.servers) return Promise.resolve([server]);
       return {
         where: (condition: SQL) => ({
           limit: async () => {
@@ -36,7 +35,6 @@ const database = {
       };
     },
   }),
-  delete: () => Promise.resolve([]),
   insert: () => ({
     values: (record: NewSession) => ({
       onConflictDoNothing: () => ({
@@ -213,8 +211,14 @@ for (const { name, payload, seconds, endedAt } of afterCrash) {
   const poller = new SessionPoller();
   await Reflect.apply(Reflect.get(poller, "loadPersistedState"), poller, []);
   assert.equal(poller.getActiveSessions(1).length, 1, name);
-  // The shutdown flush saves with the same end time as a play that ended
-  await Reflect.apply(Reflect.get(poller, "flushSessions"), poller, []);
+  await Reflect.apply(Reflect.get(poller, "endPlay"), poller, [
+    {
+      server,
+      tracked: Reflect.get(poller, "trackedSessions").get("server_1").get("sid:playback-1"),
+      trackedSessions: new Map(),
+      now: new Date(),
+    },
+  ]);
   assert.equal(saved.length, 1, name);
   assert.equal(saved[0]?.playDuration, seconds, name);
   assert.equal(saved[0]?.endTime?.toISOString(), endedAt, name);
