@@ -289,10 +289,11 @@ describe.skipIf(!testUrl)("global search", () => {
     await Promise.all(
       Array.from({ length: 10 }, () => find("braking bad", 100)),
     );
+    // A new connection only knows the setting once it has used pg_trgm
     const settings = await Promise.all(
       Array.from({ length: 40 }, () =>
         db.execute<{ value: string }>(
-          sql`SELECT current_setting('pg_trgm.word_similarity_threshold') AS value, pg_sleep(0.01)::text`,
+          sql`SELECT word_similarity('a', 'a'), current_setting('pg_trgm.word_similarity_threshold') AS value, pg_sleep(0.01)::text`,
         ),
       ),
     );
