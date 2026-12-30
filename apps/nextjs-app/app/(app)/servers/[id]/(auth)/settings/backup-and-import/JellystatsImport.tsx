@@ -34,6 +34,8 @@ interface ImportResult {
   message: string;
   imported_count?: number;
   total_count?: number;
+  existing_count?: number;
+  skipped_count?: number;
   error_count?: number;
   error?: string;
 }
@@ -57,7 +59,11 @@ export default function JellystatsImport({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
-      if (file.type === "application/json" || file.name.endsWith(".json")) {
+      if (
+        file.type === "application/json" ||
+        file.name.endsWith(".json") ||
+        file.name.endsWith(".jsonl")
+      ) {
         setSelectedFile(file);
         setResult(null); // Clear previous results
       } else {
@@ -66,7 +72,7 @@ export default function JellystatsImport({
         if (fileInputRef.current) {
           fileInputRef.current.value = "";
         }
-        toast.error("Please select a valid JSON file");
+        toast.error("Please select a .json or .jsonl file");
       }
     } else {
       setSelectedFile(null);
@@ -150,7 +156,7 @@ export default function JellystatsImport({
               id="jellystats-file"
               name="file"
               type="file"
-              accept=".json,application/json"
+              accept=".json,.jsonl,application/json"
               onChange={handleFileChange}
               className="cursor-pointer"
               disabled={isUploading || !hasCompletedInitialSync}
@@ -199,6 +205,17 @@ export default function JellystatsImport({
                     <div className="mt-2 text-sm space-y-1">
                       <p>Imported: {result.imported_count}</p>
                       <p>Total processed: {result.total_count}</p>
+                      {result.existing_count !== undefined &&
+                        result.existing_count > 0 && (
+                          <p>Already here: {result.existing_count}</p>
+                        )}
+                      {result.skipped_count !== undefined &&
+                        result.skipped_count > 0 && (
+                          <p>
+                            Skipped, no usable date or duration:{" "}
+                            {result.skipped_count}
+                          </p>
+                        )}
                       {result.error_count !== undefined &&
                         result.error_count > 0 && (
                           <p className="text-orange-600 dark:text-orange-400">
