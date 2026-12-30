@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.23.6](https://github.com/fredrikburmester/streamystats/compare/v2.23.5...v2.23.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* apply library access to wrapped cards ([d7354d2](https://github.com/fredrikburmester/streamystats/commit/d7354d294544d54e2b14d11a6070457158361890))
+* clear syncs that a restart cut off ([c7db103](https://github.com/fredrikburmester/streamystats/commit/c7db10360258199c1054aa6d204750072e40dc51))
+* end the watch time chart on the chosen day ([abaf84b](https://github.com/fredrikburmester/streamystats/commit/abaf84b512d83d156647214e1955b45b1345766b))
+* forget cached results when another account signs in ([bf835e7](https://github.com/fredrikburmester/streamystats/commit/bf835e748f236563b62138a345073b7e2b6a6766))
+* import every play from a Jellystat backup ([d258299](https://github.com/fredrikburmester/streamystats/commit/d2582995c56776348a8702e40ee270cd5d9cd4f0))
+* keep items and watch history when a library is renamed or removed ([60b3a95](https://github.com/fredrikburmester/streamystats/commit/60b3a9519b702f37e3ea3906964eca39e8b979d3))
+* keep the update notice from covering buttons ([511ca62](https://github.com/fredrikburmester/streamystats/commit/511ca62a756d8095f5ce694e6f89aa0733908cf0))
+* keep watch history on the title that was played ([#674](https://github.com/fredrikburmester/streamystats/issues/674)) ([912de6b](https://github.com/fredrikburmester/streamystats/commit/912de6b94bbe12c9cd9378323c511b9fe25858c8))
+* only list titles from libraries the viewer can access ([7cb0531](https://github.com/fredrikburmester/streamystats/commit/7cb0531ae9fe6b9af2f1b3eb0007c9d8698651cf))
+* read Playback Reporting times in the zone Jellyfin runs in ([24b3770](https://github.com/fredrikburmester/streamystats/commit/24b3770ed4012059d1fc15b842c9eb54b6fcdecc))
+* remove schedule settings that did nothing from the compose files ([38a5d5b](https://github.com/fredrikburmester/streamystats/commit/38a5d5bafa2fe0905bbf7b0137c1d64100bbeb66))
+* report a refused server and accept an empty internal URL ([db2603a](https://github.com/fredrikburmester/streamystats/commit/db2603a4ee8b7ac523b96a10345e170ac02bc49e))
+* schedule recurring syncs for servers added through setup ([9a1b2ee](https://github.com/fredrikburmester/streamystats/commit/9a1b2eeae546b1962ad06cec1058a7df3505510c))
+* show all times in the server's time zone ([9a2dc9e](https://github.com/fredrikburmester/streamystats/commit/9a2dc9e06e267bd705b58e1506506a3d0879cb42))
+* show the title in Wrapped when its picture is gone ([99e5c8e](https://github.com/fredrikburmester/streamystats/commit/99e5c8e589856ca94367afdd1891dc3b5ef85b9f))
+* stop dashboard lists from retrying nonstop when loading more fails ([6fdb52e](https://github.com/fredrikburmester/streamystats/commit/6fdb52e79da71d042287eb7f22de04c445294515))
+* use the internal URL during setup ([2f4e924](https://github.com/fredrikburmester/streamystats/commit/2f4e924d5d0606769672f0d59db1eaf267e89baf))
+
+
+### Performance Improvements
+
+* make global search use its indexes and rank titles first ([5333170](https://github.com/fredrikburmester/streamystats/commit/53331706f6a6787c62357ec78f156c2c662cbb57))
+
 ## [2.23.5](https://github.com/fredrikburmester/streamystats/compare/v2.23.4...v2.23.5) (2026-12-30)
 
 
