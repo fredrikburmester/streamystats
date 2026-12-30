@@ -13,6 +13,7 @@ const stored = new Map<string, NewActiveSession>();
 let saved: NewSession[] = [];
 let playing: JellyfinSession[] = [];
 let areSavesFailing = false;
+let failedSaves = 0;
 let isStoreDown = false;
 let isPollingEnabled = true;
 
@@ -48,7 +49,10 @@ const database = {
       onConflictDoNothing: () => ({
         returning: async () => {
           assert.ok(!Array.isArray(values));
-          if (areSavesFailing) throw new Error("save failed");
+          if (areSavesFailing) {
+            failedSaves++;
+            throw new Error("save failed");
+          }
           if (saved.some((play) => play.id === values.id)) return [];
           saved.push(values);
           return [{ id: values.id }];
@@ -108,6 +112,7 @@ const reset = () => {
   stored.clear();
   saved = [];
   areSavesFailing = false;
+  failedSaves = 0;
   isStoreDown = false;
   isPollingEnabled = true;
 };
@@ -192,7 +197,11 @@ const reset = () => {
   areSavesFailing = true;
   for (let second = 65; second <= 95; second += 5) await tick(poller, second, []);
   assert.equal(stored.size, 1);
-  for (let hour = 1; hour <= 24; hour++) await tick(poller, hour * 3600, []);
+  for (let hour = 1; hour <= 10; hour++) await tick(poller, hour * 3600, []);
+  assert.equal(failedSaves, 11);
+  assert.equal(stored.size, 1, "still kept after ten hours");
+  for (let hour = 11; hour <= 24; hour++) await tick(poller, hour * 3600, []);
+  assert.equal(failedSaves, 12);
   assert.equal(stored.size, 0);
   await poller.stop();
 }
