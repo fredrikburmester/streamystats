@@ -526,36 +526,38 @@ export function ServerJobStatusCard({
         </CardContent>
       </Card>
 
-      {selectedJob && selectedJob.type === "cron" && (
-        <JobConfigModal
-          open={configModalOpen}
-          onOpenChange={setConfigModalOpen}
-          serverId={serverId}
-          jobKey={selectedJob.key}
-          jobLabel={selectedJob.label}
-          description={selectedJob.description}
-          type="cron"
-          defaultCron={selectedJob.defaultCron!}
-          currentCron={selectedJob.cronExpression ?? null}
-          enabled={selectedJob.enabled}
-          onSave={handleConfigSave}
-        />
-      )}
-      {selectedJob && selectedJob.type === "interval" && (
-        <JobConfigModal
-          open={configModalOpen}
-          onOpenChange={setConfigModalOpen}
-          serverId={serverId}
-          jobKey={selectedJob.key}
-          jobLabel={selectedJob.label}
-          description={selectedJob.description}
-          type="interval"
-          defaultInterval={selectedJob.defaultInterval!}
-          currentInterval={selectedJob.intervalSeconds ?? null}
-          enabled={selectedJob.enabled}
-          onSave={handleConfigSave}
-        />
-      )}
+      {selectedJob?.type === "cron" &&
+        selectedJob.defaultCron !== undefined && (
+          <JobConfigModal
+            open={configModalOpen}
+            onOpenChange={setConfigModalOpen}
+            serverId={serverId}
+            jobKey={selectedJob.key}
+            jobLabel={selectedJob.label}
+            description={selectedJob.description}
+            type="cron"
+            defaultCron={selectedJob.defaultCron}
+            currentCron={selectedJob.cronExpression ?? null}
+            enabled={selectedJob.enabled}
+            onSave={handleConfigSave}
+          />
+        )}
+      {selectedJob?.type === "interval" &&
+        selectedJob.defaultInterval !== undefined && (
+          <JobConfigModal
+            open={configModalOpen}
+            onOpenChange={setConfigModalOpen}
+            serverId={serverId}
+            jobKey={selectedJob.key}
+            jobLabel={selectedJob.label}
+            description={selectedJob.description}
+            type="interval"
+            defaultInterval={selectedJob.defaultInterval}
+            currentInterval={selectedJob.intervalSeconds ?? null}
+            enabled={selectedJob.enabled}
+            onSave={handleConfigSave}
+          />
+        )}
     </>
   );
 }
