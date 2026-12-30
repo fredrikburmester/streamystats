@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db, libraries } from "@streamystats/database";
+import { db, isCurrentLibrary, libraries } from "@streamystats/database";
 import { and, eq } from "drizzle-orm";
 import { getStatisticsExclusions } from "./exclusions";
 
@@ -19,9 +19,10 @@ export const getLibraries = async ({
   includeStatisticsExcluded?: boolean;
 }) => {
   if (includeStatisticsExcluded) {
-    return await db.query.libraries.findMany({
-      where: eq(libraries.serverId, serverId),
-    });
+    return await db
+      .select()
+      .from(libraries)
+      .where(and(eq(libraries.serverId, serverId), isCurrentLibrary));
   }
 
   const { librariesTableExclusion } = await getStatisticsExclusions(
@@ -29,9 +30,16 @@ export const getLibraries = async ({
     userId,
   );
 
-  return await db.query.libraries.findMany({
-    where: and(eq(libraries.serverId, serverId), librariesTableExclusion),
-  });
+  return await db
+    .select()
+    .from(libraries)
+    .where(
+      and(
+        eq(libraries.serverId, serverId),
+        isCurrentLibrary,
+        librariesTableExclusion,
+      ),
+    );
 };
 
 export const getLibrary = async ({

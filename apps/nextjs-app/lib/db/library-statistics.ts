@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   db,
+  isCurrentLibrary,
   items,
   libraries,
   mediaSources,
@@ -94,7 +95,10 @@ export const getAggregatedLibraryStatistics = async ({
     .groupBy(items.type);
 
   // Build library conditions
-  const libraryConditions: SQL[] = [eq(libraries.serverId, serverId)];
+  const libraryConditions: SQL[] = [
+    eq(libraries.serverId, serverId),
+    isCurrentLibrary,
+  ];
   if (librariesTableExclusion) {
     libraryConditions.push(librariesTableExclusion);
   }
@@ -373,7 +377,10 @@ export const getPerLibraryStatistics = async ({
     await getStatisticsExclusions(serverId, userId);
 
   // Build library conditions
-  const libraryConditions: SQL[] = [eq(libraries.serverId, serverId)];
+  const libraryConditions: SQL[] = [
+    eq(libraries.serverId, serverId),
+    isCurrentLibrary,
+  ];
   if (librariesTableExclusion) {
     libraryConditions.push(librariesTableExclusion);
   }

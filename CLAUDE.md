@@ -202,6 +202,8 @@ if (requiresItemsJoin || otherCondition) {
 
 Additional helpers in `lib/db/exclusions.ts`: `buildUserExclusionCondition(ids)`, `buildLibraryExclusionCondition(ids)`, `getExcludedItemIds(serverId, ids)`, `addExclusionConditions(conditions, settings)`. For library-table queries use `librariesTableExclusion`, for user-table queries use `usersTableExclusion` — both returned by `getStatisticsExclusions()`.
 
+A library removed from Jellyfin keeps its row while items with history refer to it. Queries that list or count `libraries` must add `isCurrentLibrary` (from `@streamystats/database`), which leaves those out.
+
 An item can be in several libraries, so `itemLibraryExclusion` keeps it when any of its libraries passes, reading the others from `itemLibraries`. Use it instead of comparing `items.libraryId` yourself, and only in queries on the unaliased `items` table, which it refers to by name.
 
 ### Internal vs External URLs

@@ -495,6 +495,9 @@ describe.skipIf(!testUrl)("server-scoped media identities", () => {
 			items: [replacement],
 			totalCount: 1,
 		});
+		spyOn(JellyfinClient.prototype, "getLibraries").mockResolvedValue([
+			library(libraryId, "Movies"),
+		]);
 		expect((await syncItems(a, { apiRequestDelayMs: 0 })).status).toBe(
 			"success",
 		);
