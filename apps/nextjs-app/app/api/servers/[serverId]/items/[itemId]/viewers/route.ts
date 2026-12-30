@@ -12,6 +12,7 @@ import {
   sum,
 } from "drizzle-orm";
 import type { NextRequest } from "next/server";
+import { getStatisticsExclusions } from "@/lib/db/exclusions";
 import { getPlayedItemIds, type ItemUserStats } from "@/lib/db/items";
 import { getServer } from "@/lib/db/server";
 import { isUserAdmin } from "@/lib/db/users";
@@ -123,8 +124,16 @@ export async function GET(
     );
   }
 
-  // Build WHERE conditions
-  const whereConditions = [inArray(sessions.itemId, itemIdsToQuery)];
+  // Same plays as the page's viewer count: Jellyfin item ids can repeat across
+  // servers, and excluded users are left out.
+  const { userExclusion } = await getStatisticsExclusions(item.serverId);
+  const whereConditions: SQL[] = [
+    eq(sessions.serverId, item.serverId),
+    inArray(sessions.itemId, itemIdsToQuery),
+  ];
+  if (userExclusion) {
+    whereConditions.push(userExclusion);
+  }
 
   if (search) {
     whereConditions.push(like(users.name, `%${search.trim()}%`));
