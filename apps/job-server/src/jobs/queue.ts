@@ -31,6 +31,7 @@ import {
   schedulerMaintenanceWorker,
   SCHEDULER_MAINTENANCE_JOB_NAME,
 } from "./scheduler-maintenance";
+import { settleInterruptedJobs, skipsStartupFullSync } from "./interrupted-jobs";
 import { formatError } from "../utils/format-error";
 import { shouldLog } from "../utils/log-throttle";
 
@@ -107,6 +108,10 @@ export async function getJobQueue(): Promise<PgBoss> {
   await bossInstance.start();
 
   await createQueues(bossInstance);
+  await settleInterruptedJobs({
+    boss: bossInstance,
+    replacedJobs: skipsStartupFullSync() ? [] : [JELLYFIN_JOB_NAMES.FULL_SYNC],
+  });
   await registerJobHandlers(bossInstance);
 
   return bossInstance;
