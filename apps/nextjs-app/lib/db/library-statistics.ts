@@ -16,14 +16,19 @@ import {
   eq,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   max,
   type SQL,
+  type SQLWrapper,
   sql,
   sum,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getStatisticsExclusions } from "./exclusions";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
+
+const FOLDER_TYPES = ["Series", "Season"];
 
 // Type definitions for library statistics
 export interface AggregatedLibraryStatistics {
@@ -164,6 +169,107 @@ export const getAggregatedLibraryStatistics = async ({
   };
 };
 
+// Drizzle refers to these by their bare alias, so two sets in one query need a
+// prefix to tell them apart.
+const buildPlayTotals = (prefix: "item" | "folder") => ({
+  watchTime: sql<string | null>`SUM(${sessions.playDuration})`.as(
+    `${prefix}_watch_time`,
+  ),
+  watchCount: sql<string>`COUNT(*)`.as(`${prefix}_watch_count`),
+  uniqueViewers: sql<string>`COUNT(DISTINCT ${sessions.userId})`.as(
+    `${prefix}_unique_viewers`,
+  ),
+  firstWatched: sql<string | null>`MIN(${sessions.startTime})`.as(
+    `${prefix}_first_watched`,
+  ),
+  lastWatched: sql<string | null>`MAX(${sessions.startTime})`.as(
+    `${prefix}_last_watched`,
+  ),
+});
+
+/**
+ * Add up the plays of a server's items, to join to a query on items. Jellyfin
+ * only plays episodes, never a series or season itself, so folderPlays credits
+ * each play to the episode's series and to its season, the way
+ * getPlayedItemIds does for one item.
+ *
+ * Plays are added up before they meet the wide item rows. itemFilter, a
+ * condition on items, keeps that to the plays those items need: without it a
+ * search with a few hits would add up every play on the server.
+ */
+function getPlaysPerItem({
+  serverId,
+  itemFilter,
+}: {
+  serverId: number;
+  itemFilter?: SQL;
+}) {
+  const itemPlays = db
+    .select({ itemId: sessions.itemId, ...buildPlayTotals("item") })
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.serverId, serverId),
+        isNotNull(sessions.itemId),
+        itemFilter &&
+          inArray(
+            sessions.itemId,
+            db.select({ id: items.id }).from(items).where(itemFilter),
+          ),
+      ),
+    )
+    .groupBy(sessions.itemId)
+    .as("item_plays");
+
+  const episodes = alias(items, "episodes");
+  const folderPlays = db
+    .select({
+      // Each grouping set leaves the other one's column null
+      folderId:
+        sql<string>`COALESCE(${episodes.seriesId}, ${episodes.seasonId})`.as(
+          "folder_id",
+        ),
+      ...buildPlayTotals("folder"),
+    })
+    .from(sessions)
+    .innerJoin(
+      episodes,
+      and(
+        eq(episodes.serverId, sessions.serverId),
+        eq(episodes.id, sessions.itemId),
+      ),
+    )
+    .where(
+      and(
+        eq(sessions.serverId, serverId),
+        eq(episodes.type, "Episode"),
+        isNotNull(episodes.seriesId),
+        // Seasons go by their series too: seasonId has no index, seriesId does
+        itemFilter &&
+          inArray(
+            episodes.seriesId,
+            db
+              .select({
+                id: sql<string>`CASE ${items.type} WHEN 'Series' THEN ${items.id} ELSE ${items.seriesId} END`,
+              })
+              .from(items)
+              .where(and(itemFilter, inArray(items.type, FOLDER_TYPES))),
+          ),
+      ),
+    )
+    .groupBy(
+      sql`GROUPING SETS ((${episodes.seriesId}), (${episodes.seasonId}))`,
+    )
+    .as("folder_plays");
+
+  const total = (name: keyof ReturnType<typeof buildPlayTotals>) =>
+    sql<
+      string | null
+    >`CASE WHEN ${inArray(items.type, FOLDER_TYPES)} THEN ${folderPlays[name]} ELSE ${itemPlays[name]} END`;
+
+  return { itemPlays, folderPlays, total };
+}
+
 /**
  * Get library items with watch statistics
  */
@@ -207,6 +313,8 @@ export const getLibraryItemsWithStats = async ({
     conditions.push(itemLibraryExclusion);
   }
 
+  const unfilteredCount = conditions.length;
+
   // Add type filter
   if (type) {
     conditions.push(eq(items.type, type));
@@ -225,106 +333,118 @@ export const getLibraryItemsWithStats = async ({
     }
   }
 
-  // Build the base query for items with watch stats
-  const baseQuery = db
+  const where = and(...conditions);
+  // Without a filter nearly every play counts, and checking each costs more
+  // than it saves
+  const isFiltered = conditions.length > unfilteredCount;
+
+  // Items without a value come last in both directions, and the ID keeps ties
+  // in one order so that pages neither skip nor repeat rows.
+  const orderBy = (value: SQLWrapper, direction = sortOrder) => [
+    direction === "desc"
+      ? sql`${value} DESC NULLS LAST`
+      : sql`${value} ASC NULLS LAST`,
+    asc(items.id),
+  ];
+
+  const getPageIdsByColumn = (value: SQLWrapper) =>
+    db
+      .select({ id: items.id })
+      .from(items)
+      .where(where)
+      .orderBy(...orderBy(value))
+      .limit(perPage)
+      .offset(offset);
+
+  const getPageIdsByPlays = (
+    name: "watchTime" | "watchCount",
+    direction = sortOrder,
+  ) => {
+    const { itemPlays, folderPlays, total } = getPlaysPerItem({
+      serverId,
+      itemFilter: isFiltered ? where : undefined,
+    });
+    return db
+      .select({ id: items.id })
+      .from(items)
+      .leftJoin(itemPlays, eq(itemPlays.itemId, items.id))
+      .leftJoin(folderPlays, eq(folderPlays.folderId, items.id))
+      .where(where)
+      .orderBy(...orderBy(sql`COALESCE(${total(name)}, 0)`, direction))
+      .limit(perPage)
+      .offset(offset);
+  };
+
+  const getPageIds = () => {
+    switch (sortBy) {
+      case "name":
+        return getPageIdsByColumn(items.name);
+      case "total_watch_time":
+        return getPageIdsByPlays("watchTime");
+      case "watch_count":
+        return getPageIdsByPlays("watchCount");
+      case "official_rating":
+        return getPageIdsByColumn(items.officialRating);
+      case "community_rating":
+        return getPageIdsByColumn(items.communityRating);
+      case "runtime":
+        return getPageIdsByColumn(items.runtimeTicks);
+      case "genres":
+        // An empty list shows as "-" in the table, like a missing one
+        return getPageIdsByColumn(
+          sql`NULLIF(array_to_string(${items.genres}, ', '), '')`,
+        );
+      default:
+        return getPageIdsByPlays("watchTime", "desc");
+    }
+  };
+
+  const [pageRows, totals] = await Promise.all([
+    getPageIds(),
+    db.select({ count: count() }).from(items).where(where),
+  ]);
+  const pageIds = pageRows.map((row) => row.id);
+  const totalCount = totals[0]?.count ?? 0;
+
+  const onPage = and(eq(items.serverId, serverId), inArray(items.id, pageIds));
+  const { itemPlays, folderPlays, total } = getPlaysPerItem({
+    serverId,
+    itemFilter: onPage,
+  });
+  const results = await db
     .select({
       item: itemSummaryColumns,
-      totalWatchTime:
-        sql<number>`COALESCE(SUM(${sessions.playDuration}), 0)`.as(
-          "total_watch_time",
-        ),
-      watchCount: sql<number>`COUNT(${sessions.id})`.as("watch_count"),
-      uniqueViewers: sql<number>`COUNT(DISTINCT ${sessions.userId})`.as(
-        "unique_viewers",
-      ),
-      firstWatched: sql<string>`MIN(${sessions.startTime})`.as("first_watched"),
-      lastWatched: sql<string>`MAX(${sessions.startTime})`.as("last_watched"),
+      totalWatchTime: total("watchTime"),
+      watchCount: total("watchCount"),
+      uniqueViewers: total("uniqueViewers"),
+      firstWatched: total("firstWatched"),
+      lastWatched: total("lastWatched"),
     })
     .from(items)
-    .leftJoin(
-      sessions,
-      and(eq(items.id, sessions.itemId), eq(items.serverId, sessions.serverId)),
-    )
-    .where(and(...conditions))
-    .groupBy(items.serverId, items.id);
+    .leftJoin(itemPlays, eq(itemPlays.itemId, items.id))
+    .leftJoin(folderPlays, eq(folderPlays.folderId, items.id))
+    .where(onPage);
 
-  // Apply sorting
-  let orderClause: SQL | undefined;
-  const order = sortOrder === "desc" ? desc : asc;
-
-  switch (sortBy) {
-    case "name":
-      orderClause = order(items.name);
-      break;
-    case "total_watch_time":
-      orderClause = order(sql`COALESCE(SUM(${sessions.playDuration}), 0)`);
-      break;
-    case "watch_count":
-      orderClause = order(sql`COUNT(${sessions.id})`);
-      break;
-    case "official_rating":
-      orderClause = order(items.officialRating);
-      break;
-    case "community_rating":
-      orderClause = order(items.communityRating);
-      break;
-    case "runtime":
-      orderClause = order(items.runtimeTicks);
-      break;
-    case "genres":
-      orderClause = order(sql`array_to_string(${items.genres}, ', ')`);
-      break;
-    default:
-      orderClause = desc(sql`COALESCE(SUM(${sessions.playDuration}), 0)`);
-  }
-
-  // Get paginated results
-  const results = await baseQuery
-    .orderBy(orderClause)
-    .limit(perPage)
-    .offset(offset);
-
-  // Get total count for pagination
-  const totalCountQuery = db
-    .select({ count: sql<number>`COUNT(DISTINCT ${items.id})` })
-    .from(items)
-    .leftJoin(
-      sessions,
-      and(eq(items.id, sessions.itemId), eq(items.serverId, sessions.serverId)),
-    )
-    .where(and(...conditions));
-
-  const totalCount = await totalCountQuery.then(
-    (result) => result[0]?.count || 0,
-  );
-
-  const totalPages = Math.ceil(totalCount / perPage);
-
-  // Transform results to match expected interface
-  const data: ItemWatchStats[] = results.map(
-    (row: {
-      item: ItemSummary;
-      totalWatchTime: number;
-      watchCount: number;
-      uniqueViewers: number;
-      firstWatched: string;
-      lastWatched: string;
-    }) => ({
+  const position = new Map(pageIds.map((id, index) => [id, index]));
+  const data: ItemWatchStats[] = results
+    .map((row) => ({
       item_id: row.item.id,
       item: row.item,
-      total_watch_time: Number(row.totalWatchTime),
-      watch_count: Number(row.watchCount),
-      unique_viewers: Number(row.uniqueViewers),
+      total_watch_time: Number(row.totalWatchTime ?? 0),
+      watch_count: Number(row.watchCount ?? 0),
+      unique_viewers: Number(row.uniqueViewers ?? 0),
       first_watched: row.firstWatched,
       last_watched: row.lastWatched,
-    }),
-  );
+    }))
+    .sort(
+      (a, b) => (position.get(a.item_id) ?? 0) - (position.get(b.item_id) ?? 0),
+    );
 
   return {
     data,
     page: currentPage,
     per_page: perPage,
-    total_pages: totalPages,
+    total_pages: Math.ceil(totalCount / perPage),
     total_items: totalCount,
   };
 };

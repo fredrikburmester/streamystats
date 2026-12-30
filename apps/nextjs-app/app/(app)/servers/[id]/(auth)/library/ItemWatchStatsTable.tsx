@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  type Cell,
   type ColumnDef,
   type ColumnFiltersState,
   type ColumnVisibilityState,
@@ -11,7 +10,6 @@ import {
   createFilteredRowModel,
   createPaginatedRowModel,
   flexRender,
-  type Row,
   rowPaginationFeature,
   rowSelectionFeature,
   rowSortingFeature,
@@ -375,16 +373,21 @@ export function ItemWatchStatsTable({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length ? (
-              table
-                .getRowModel()
-                .rows.map((row) => (
-                  <MemoizedTableRow
-                    key={row.id}
-                    row={row}
-                    server={server}
-                    columns={columns}
-                  />
-                ))
+              table.getRowModel().rows.map((row) => (
+                <TableRow
+                  key={row.id}
+                  data-state={row.getIsSelected() && "selected"}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
             ) : (
               <TableRow>
                 <TableCell
@@ -428,31 +431,3 @@ export function ItemWatchStatsTable({
     </div>
   );
 }
-
-const MemoizedTableRow = React.memo(
-  ({
-    row,
-    server: _server,
-    columns: _columns,
-  }: {
-    row: Row<typeof features, ItemWatchStats>;
-    server: ServerPublic;
-    columns: ColumnDef<typeof features, ItemWatchStats>[];
-  }) => {
-    return (
-      <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
-        {row
-          .getVisibleCells()
-          .map((cell: Cell<typeof features, ItemWatchStats>) => (
-            <TableCell key={cell.id}>
-              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-            </TableCell>
-          ))}
-      </TableRow>
-    );
-  },
-  (prevProps, nextProps) => {
-    // Only re-render if row data has changed
-    return prevProps.row.original.item_id === nextProps.row.original.item_id;
-  },
-);
