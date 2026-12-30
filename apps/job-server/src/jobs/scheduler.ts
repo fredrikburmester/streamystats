@@ -223,8 +223,8 @@ class SyncScheduler {
 
       try {
         if (isEnabled) {
-          // Create or update the schedule. singletonKey prevents a new
-          // instance from being queued while the previous one is still active.
+          // Create or update the schedule. pg-boss itself doesn't hold back a
+          // job because of its singletonKey: recurring-jobs.ts finds them by it.
           // Spread sendOptions first so key/singletonKey always take precedence.
           await boss.schedule(
             config.pgBossName,
