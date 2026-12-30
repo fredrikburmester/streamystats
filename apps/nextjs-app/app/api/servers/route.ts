@@ -1,11 +1,11 @@
 import { requireAdmin } from "@/lib/api-auth";
-import { getServers } from "@/lib/db/server";
+import { getServers, getSignInServers } from "@/lib/db/server";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
 import { createServer } from "@/lib/server";
 
 export async function GET() {
   try {
-    const servers = await getServers();
+    const servers = await getSignInServers();
     return new Response(JSON.stringify(servers), {
       status: 200,
       headers: {

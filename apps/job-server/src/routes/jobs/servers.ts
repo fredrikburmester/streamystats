@@ -1,15 +1,12 @@
 import { Hono } from "hono";
-import { getJobQueue, JobTypes } from "../../jobs/queue";
+import { getJobQueue } from "../../jobs/queue";
 import { JELLYFIN_JOB_NAMES } from "../../jellyfin/workers";
 import { BACKFILL_JOB_NAMES, STREAMYSTATS_VERSION } from "../../jobs/server-jobs";
 import {
   db,
   servers,
-  activities,
-  users,
-  libraries,
 } from "@streamystats/database";
-import { eq, desc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 interface JellyfinSystemInfo {
   Id?: string;
@@ -22,109 +19,6 @@ interface JellyfinSystemInfo {
 }
 
 const app = new Hono();
-
-app.post("/add-server", async (c) => {
-  try {
-    const { name, url, apiKey } = await c.req.json();
-
-    if (!name || !url || !apiKey) {
-      return c.json({ error: "Name, URL, and API key are required" }, 400);
-    }
-
-    const boss = await getJobQueue();
-    const jobId = await boss.send(JobTypes.ADD_SERVER, { name, url, apiKey });
-
-    return c.json({
-      success: true,
-      jobId,
-      message: "Add server job queued successfully",
-    });
-  } catch (error) {
-    console.error("Error queuing add server job:", error);
-    return c.json({ error: "Failed to queue job" }, 500);
-  }
-});
-
-app.get("/servers", async (c) => {
-  try {
-    const serversList = await db
-      .select()
-      .from(servers)
-      .orderBy(desc(servers.createdAt));
-
-    return c.json({
-      success: true,
-      servers: serversList,
-      count: serversList.length,
-    });
-  } catch (error) {
-    console.error("Error fetching servers:", error);
-    return c.json({ error: "Failed to fetch servers" }, 500);
-  }
-});
-
-app.get("/servers/:serverId/users", async (c) => {
-  try {
-    const serverId = c.req.param("serverId");
-    const usersList = await db
-      .select()
-      .from(users)
-      .where(eq(users.serverId, parseInt(serverId)))
-      .orderBy(desc(users.createdAt));
-
-    return c.json({
-      success: true,
-      users: usersList,
-      count: usersList.length,
-    });
-  } catch (error) {
-    console.error("Error fetching users:", error);
-    return c.json({ error: "Failed to fetch users" }, 500);
-  }
-});
-
-app.get("/servers/:serverId/libraries", async (c) => {
-  try {
-    const serverId = c.req.param("serverId");
-    const librariesList = await db
-      .select()
-      .from(libraries)
-      .where(eq(libraries.serverId, parseInt(serverId)))
-      .orderBy(desc(libraries.createdAt));
-
-    return c.json({
-      success: true,
-      libraries: librariesList,
-      count: librariesList.length,
-    });
-  } catch (error) {
-    console.error("Error fetching libraries:", error);
-    return c.json({ error: "Failed to fetch libraries" }, 500);
-  }
-});
-
-app.get("/servers/:serverId/activities", async (c) => {
-  try {
-    const serverId = c.req.param("serverId");
-    const limit = parseInt(c.req.query("limit") || "50");
-
-    const activitiesList = await db
-      .select()
-      .from(activities)
-      .where(eq(activities.serverId, parseInt(serverId)))
-      .orderBy(desc(activities.date))
-      .limit(limit);
-
-    return c.json({
-      success: true,
-      activities: activitiesList,
-      count: activitiesList.length,
-    });
-  } catch (error) {
-    console.error("Error fetching activities:", error);
-    return c.json({ error: "Failed to fetch activities" }, 500);
-  }
-});
 
 app.get("/servers/:serverId/sync-status", async (c) => {
   try {
@@ -293,7 +187,7 @@ app.post("/create-server", async (c) => {
       return c.json(
         {
           success: true,
-          server: createdServer,
+          server: { id: createdServer.id, name: createdServer.name },
           syncJobId: jobId,
           message: "Server created successfully. Sync has been started.",
         },
@@ -341,26 +235,6 @@ app.post("/create-server", async (c) => {
       },
       500
     );
-  }
-});
-
-app.post("/test/add-test-server", async (c) => {
-  try {
-    const boss = await getJobQueue();
-    const jobId = await boss.send(JobTypes.ADD_SERVER, {
-      name: "Test Jellyfin Server",
-      url: "http://localhost:8096",
-      apiKey: "test-api-key",
-    });
-
-    return c.json({
-      success: true,
-      jobId,
-      message: "Test server addition job queued",
-    });
-  } catch (error) {
-    console.error("Error queuing test server job:", error);
-    return c.json({ error: "Failed to queue test job" }, 500);
   }
 });
 

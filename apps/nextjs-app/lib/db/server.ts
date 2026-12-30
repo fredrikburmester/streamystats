@@ -8,7 +8,7 @@ import { normalizeAnthropicBaseUrl } from "@/lib/ai/anthropic-url";
 import { type ChatProvider, createChatModel } from "@/lib/ai/providers";
 import { parseDeviceName } from "@/lib/device";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
-import type { ServerPublic } from "@/lib/types";
+import type { ServerPublic, SignInServer } from "@/lib/types";
 
 type ServerPublicSelectRow = Omit<
   ServerPublic,
@@ -72,6 +72,13 @@ export const getServersWithSecrets = async (): Promise<Server[]> => {
 export const getServers = async (): Promise<ServerPublic[]> => {
   const rows = await db.select(SERVER_PUBLIC_SELECT).from(servers);
   return rows.map((r) => toServerPublic(r as ServerPublicSelectRow));
+};
+
+/** The servers to choose from when signing in */
+export const getSignInServers = async (): Promise<SignInServer[]> => {
+  return await db
+    .select({ id: servers.id, name: servers.name, url: servers.url })
+    .from(servers);
 };
 
 export const getServer = async ({

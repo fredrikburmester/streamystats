@@ -1,7 +1,6 @@
 // Must stay first: resolves *_FILE secrets before other modules read them
 import "@streamystats/database/load-env";
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { getJobQueue, closeJobQueue } from "./jobs/queue";
 import { activityScheduler } from "./jobs/scheduler";
@@ -43,7 +42,6 @@ if (Number.isNaN(PORT) || PORT < 1 || PORT > 65535) {
 }
 
 app.use("*", secureHeaders());
-app.use("*", cors());
 
 app.route("/api/jobs", jobRoutes);
 app.route("/api", locationRoutes);
@@ -107,7 +105,6 @@ app.get("/", (c) => {
       health: "/health",
       jobs: "/api/jobs",
       queueStats: "/api/jobs/queue/stats",
-      jobResults: "/api/jobs/results",
       serverStatus: "/api/jobs/server-status",
     },
   });
