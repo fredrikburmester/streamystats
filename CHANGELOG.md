@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.23.4](https://github.com/fredrikburmester/streamystats/compare/v2.23.3...v2.23.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep plays whole and stop counting silent players ([#673](https://github.com/fredrikburmester/streamystats/issues/673)) ([7aef84b](https://github.com/fredrikburmester/streamystats/commit/7aef84b735f2fe517d8a5aa9401e79f8944734d8))
+
 ## [2.23.3](https://github.com/fredrikburmester/streamystats/compare/v2.23.2...v2.23.3) (2026-12-30)
 
 
