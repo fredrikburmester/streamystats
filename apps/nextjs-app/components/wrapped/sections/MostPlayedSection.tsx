@@ -2,13 +2,13 @@
 
 import { Clock, Film, Tv } from "lucide-react";
 import { motion } from "motion/react";
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import type { ItemWithStats } from "@/lib/db/wrapped";
 import type { ServerPublic } from "@/lib/types";
 import { formatDuration, getJellyfinImageUrl } from "@/lib/utils";
 import { Highlight, SectionDescription, Tagline } from "./shared";
+import { WrappedImage } from "./WrappedImage";
 
 interface MostPlayedSectionProps {
   movies: ItemWithStats[];
@@ -139,19 +139,18 @@ function PosterCard({ item, rank, server, serverId, index }: PosterCardProps) {
         className="group block"
       >
         <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-white/5 shadow-xl shadow-black/30 group-hover:shadow-black/50 transition-all duration-300 group-hover:scale-[1.02]">
-          {imageUrl ? (
-            <Image
-              src={imageUrl}
-              alt={item.name}
-              fill
-              className="object-cover"
-              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-white/30">
-              No Image
-            </div>
-          )}
+          <WrappedImage
+            src={imageUrl}
+            alt={item.name}
+            fill
+            className="object-cover"
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px"
+            fallback={
+              <div className="w-full h-full flex items-center justify-center p-4 text-center text-white/60">
+                {item.name}
+              </div>
+            }
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80" />
           <div className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3">
             <span className="text-3xl sm:text-4xl lg:text-5xl font-black text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
@@ -262,19 +261,18 @@ export function MostPlayedSection({
             className="group grid grid-cols-[auto_1fr] gap-4 md:gap-6 items-end"
           >
             <div className="relative w-32 sm:w-40 md:w-48 aspect-[2/3] rounded-xl overflow-hidden bg-white/5 shadow-2xl shadow-black/50 group-hover:shadow-black-500/20 transition-all duration-500 group-hover:scale-[1.02] z-10">
-              {topImageUrl ? (
-                <Image
-                  src={topImageUrl}
-                  alt={topItem.name}
-                  fill
-                  className="object-cover"
-                  sizes="(max-width: 640px) 128px, (max-width: 768px) 160px, 192px"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-white/30">
-                  No Image
-                </div>
-              )}
+              <WrappedImage
+                src={topImageUrl}
+                alt={topItem.name}
+                fill
+                className="object-cover"
+                sizes="(max-width: 640px) 128px, (max-width: 768px) 160px, 192px"
+                fallback={
+                  <div className="w-full h-full flex items-center justify-center text-white/30">
+                    No Image
+                  </div>
+                }
+              />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80" />
               <div className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3">
                 <span className="text-4xl sm:text-5xl md:text-6xl font-black drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
@@ -286,8 +284,9 @@ export function MostPlayedSection({
             <div className="relative flex flex-col justify-end h-full">
               {topBackdropUrl && (
                 <div className="absolute inset-0 rounded-xl overflow-hidden">
-                  <Image
+                  <WrappedImage
                     src={topBackdropUrl}
+                    fallback={null}
                     alt={`${topItem.name} backdrop`}
                     fill
                     className="object-cover object-top opacity-60 group-hover:opacity-80 transition-opacity duration-500"
