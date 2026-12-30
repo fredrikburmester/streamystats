@@ -15,9 +15,19 @@ import {
 } from "@streamystats/database";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { NextRequest } from "next/server";
 
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
+let signedInServerId = 0;
+mock.module("@/lib/session", () => ({
+  getSession: async () => ({
+    id: "admin",
+    name: "Admin",
+    serverId: signedInServerId,
+    isAdmin: true,
+  }),
+}));
 const { getItemDetails, getPlayedItemIds, getSeasonsAndEpisodes } =
   await import("../items");
 const { getItemHistory } = await import("../history");
@@ -28,6 +38,9 @@ const { getMostWatchedItems, getWatchTimeByLibrary } = await import(
 const { getActorDetails } = await import("../actors");
 const { addItemToWatchlist, getWatchlistWithItems } = await import(
   "../watchlists"
+);
+const { GET: getViewers } = await import(
+  "@/app/api/servers/[serverId]/items/[itemId]/viewers/route"
 );
 
 const testUrl = process.env.STREAMYSTATS_TEST_DATABASE_URL;
@@ -137,6 +150,130 @@ describe.skipIf(!testUrl)("media queries with overlapping Jellyfin IDs", () => {
     await closeConnection();
     if (originalUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = originalUrl;
+  });
+
+  async function viewerIds(serverId: number, itemId: string) {
+    signedInServerId = serverId;
+    const response = await getViewers(
+      new NextRequest("http://streamystats.invalid/viewers"),
+      { params: Promise.resolve({ serverId: String(serverId), itemId }) },
+    );
+    expect(response.status).toBe(200);
+    const body: {
+      data: { user: { id: string } }[];
+      pagination: { total: number };
+    } = await response.json();
+    expect(body.pagination.total).toBe(body.data.length);
+    return body.data.map((viewer) => viewer.user.id).sort();
+  }
+
+  test("the viewers list shows only the requested server's viewers", async () => {
+    for (const server of fixtures) {
+      for (const itemId of [seriesId, episodeId]) {
+        expect(await viewerIds(server.id, itemId)).toEqual([
+          `user-${server.id}`,
+        ]);
+      }
+    }
+  });
+
+  test("an excluded user is left out of the item page and its viewers list", async () => {
+    const [server] = fixtures;
+    if (!server) throw new Error("Missing fixture server");
+    const userId = `user-${server.id}`;
+    const excludedId = `excluded-${suffix}`;
+    await db
+      .insert(users)
+      .values({ serverId: server.id, id: excludedId, name: "Excluded" });
+    await db.insert(sessions).values({
+      id: `session-${excludedId}`,
+      serverId: server.id,
+      userId: excludedId,
+      userName: "Excluded",
+      itemId: episodeId,
+      seriesId,
+      playDuration: 5000,
+      startTime: new Date("2026-03-01T12:00:00Z"),
+      percentComplete: 10,
+      completed: false,
+      isPaused: false,
+      isMuted: false,
+      isActive: false,
+      rawData: {},
+    });
+
+    try {
+      const before = await getItemDetails({
+        serverId: server.id,
+        itemId: seriesId,
+      });
+      expect(before?.totalViews).toBe(2);
+      expect(await viewerIds(server.id, seriesId)).toEqual(
+        [excludedId, userId].sort(),
+      );
+
+      await db
+        .update(servers)
+        .set({ excludedUserIds: [excludedId] })
+        .where(eq(servers.id, server.id));
+
+      const details = await getItemDetails({
+        serverId: server.id,
+        itemId: seriesId,
+      });
+      expect(details?.totalViews).toBe(1);
+      expect(details?.totalWatchTime).toBe(120);
+      expect(details?.completionRate).toBe(100);
+      expect(details?.lastWatched).toBe("2026-01-01T12:00:00.000000Z");
+      expect(details?.watchHistory).toHaveLength(1);
+      expect(details?.watchCountByMonth).toHaveLength(1);
+      expect(details?.usersWatched.map((viewer) => viewer.user.id)).toEqual([
+        userId,
+      ]);
+      expect(await viewerIds(server.id, seriesId)).toEqual([userId]);
+
+      await db
+        .update(servers)
+        .set({ excludedUserIds: [excludedId, userId] })
+        .where(eq(servers.id, server.id));
+      const allExcluded = await getItemDetails({
+        serverId: server.id,
+        itemId: seriesId,
+      });
+      expect(allExcluded?.episodeStats?.watchedEpisodes).toBe(0);
+      expect(await viewerIds(server.id, seriesId)).toEqual([]);
+    } finally {
+      await db
+        .update(servers)
+        .set({ excludedUserIds: [] })
+        .where(eq(servers.id, server.id));
+      await db.delete(users).where(eq(users.id, excludedId));
+      await db.delete(sessions).where(eq(sessions.id, `session-${excludedId}`));
+    }
+  });
+
+  test("an item in an excluded library keeps the numbers on its own page", async () => {
+    const [server] = fixtures;
+    if (!server) throw new Error("Missing fixture server");
+    await db
+      .update(servers)
+      .set({ excludedLibraryIds: [libraryId] })
+      .where(eq(servers.id, server.id));
+    try {
+      const details = await getItemDetails({
+        serverId: server.id,
+        itemId: seriesId,
+      });
+      expect(details?.totalViews).toBe(1);
+      expect(await viewerIds(server.id, seriesId)).toEqual([
+        `user-${server.id}`,
+      ]);
+    } finally {
+      await db
+        .update(servers)
+        .set({ excludedLibraryIds: [] })
+        .where(eq(servers.id, server.id));
+    }
   });
 
   test("item details and episode lists use the requested server", async () => {

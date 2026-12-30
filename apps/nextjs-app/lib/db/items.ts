@@ -135,7 +135,9 @@ export const getItemDetails = async ({
     }
   }
 
-  // Get basic stats
+  // Every number below leaves out excluded users, so they add up. Library
+  // exclusions are not applied: they hide an item from lists and totals, while
+  // its own page, opened by link, would only show misleading zeros.
   const totalStats = await getItemTotalStats({ serverId, itemId, userId });
   const watchDates = await getItemWatchDates({ serverId, itemId, userId });
   const completionRate = await getItemCompletionRate({
@@ -235,19 +237,14 @@ export const getItemTotalStats = async ({
     return { total_views: 0, total_watch_time: 0 };
   }
 
-  // Build the where condition based on whether userId is provided
-  const whereCondition = userId
-    ? and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        eq(sessions.userId, userId),
-        isNotNull(sessions.playDuration),
-      )
-    : and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        isNotNull(sessions.playDuration),
-      );
+  const { userExclusion } = await getStatisticsExclusions(serverId);
+  const whereCondition = and(
+    eq(sessions.serverId, serverId),
+    inArray(sessions.itemId, itemIdsToQuery),
+    isNotNull(sessions.playDuration),
+    userId ? eq(sessions.userId, userId) : undefined,
+    userExclusion,
+  );
 
   const result = await db
     .select({
@@ -291,19 +288,14 @@ export const getItemWatchDates = async ({
     return { first_watched: null, last_watched: null };
   }
 
-  // Build the where condition based on whether userId is provided
-  const whereCondition = userId
-    ? and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        eq(sessions.userId, userId),
-        isNotNull(sessions.startTime),
-      )
-    : and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        isNotNull(sessions.startTime),
-      );
+  const { userExclusion } = await getStatisticsExclusions(serverId);
+  const whereCondition = and(
+    eq(sessions.serverId, serverId),
+    inArray(sessions.itemId, itemIdsToQuery),
+    isNotNull(sessions.startTime),
+    userId ? eq(sessions.userId, userId) : undefined,
+    userExclusion,
+  );
 
   const result = await db
     .select({
@@ -347,19 +339,14 @@ export const getItemCompletionRate = async ({
     return 0;
   }
 
-  // Build the where condition based on whether userId is provided
-  const whereCondition = userId
-    ? and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        eq(sessions.userId, userId),
-        isNotNull(sessions.percentComplete),
-      )
-    : and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        isNotNull(sessions.percentComplete),
-      );
+  const { userExclusion } = await getStatisticsExclusions(serverId);
+  const whereCondition = and(
+    eq(sessions.serverId, serverId),
+    inArray(sessions.itemId, itemIdsToQuery),
+    isNotNull(sessions.percentComplete),
+    userId ? eq(sessions.userId, userId) : undefined,
+    userExclusion,
+  );
 
   const result = await db
     .select({
@@ -585,19 +572,14 @@ export const getItemWatchHistory = async ({
     return [];
   }
 
-  // Build where condition based on whether userId is provided
-  const whereCondition = userId
-    ? and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        eq(sessions.userId, userId),
-        isNotNull(sessions.startTime),
-      )
-    : and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        isNotNull(sessions.startTime),
-      );
+  const { userExclusion } = await getStatisticsExclusions(serverId);
+  const whereCondition = and(
+    eq(sessions.serverId, serverId),
+    inArray(sessions.itemId, itemIdsToQuery),
+    isNotNull(sessions.startTime),
+    userId ? eq(sessions.userId, userId) : undefined,
+    userExclusion,
+  );
 
   const sessionData = await db
     .select({ sessions: sessionSummaryColumns, users: userSummaryColumns })
@@ -649,19 +631,14 @@ export const getItemWatchCountByMonth = async ({
     return [];
   }
 
-  // Build the where condition: if userId is provided, filter by user; otherwise, return all users' data
-  const whereCondition = userId
-    ? and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        eq(sessions.userId, userId),
-        isNotNull(sessions.startTime),
-      )
-    : and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, itemIdsToQuery),
-        isNotNull(sessions.startTime),
-      );
+  const { userExclusion } = await getStatisticsExclusions(serverId);
+  const whereCondition = and(
+    eq(sessions.serverId, serverId),
+    inArray(sessions.itemId, itemIdsToQuery),
+    isNotNull(sessions.startTime),
+    userId ? eq(sessions.userId, userId) : undefined,
+    userExclusion,
+  );
 
   const result = await db
     .select({
@@ -741,18 +718,14 @@ export const getSeriesEpisodeStats = async ({
   // Get watched episodes for this series
   const episodeIds = allEpisodes.map((ep) => ep.id);
 
-  const whereCondition = userId
-    ? and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, episodeIds),
-        eq(sessions.userId, userId),
-        isNotNull(sessions.playDuration),
-      )
-    : and(
-        eq(sessions.serverId, serverId),
-        inArray(sessions.itemId, episodeIds),
-        isNotNull(sessions.playDuration),
-      );
+  const { userExclusion } = await getStatisticsExclusions(serverId);
+  const whereCondition = and(
+    eq(sessions.serverId, serverId),
+    inArray(sessions.itemId, episodeIds),
+    isNotNull(sessions.playDuration),
+    userId ? eq(sessions.userId, userId) : undefined,
+    userExclusion,
+  );
 
   const watchedEpisodeIds = await db
     .selectDistinct({
