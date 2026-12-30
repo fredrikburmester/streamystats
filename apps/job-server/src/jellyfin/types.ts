@@ -76,6 +76,12 @@ export interface TrackedSession {
   startTime: Date;
   lastActivityDate?: Date;
   lastPlaybackCheckIn?: Date;
+  /** When the last new check-in was seen, on our own clock. */
+  lastCheckInSeenAt?: Date;
+  /** Position at that check-in; Jellyfin moves positionTicks on by itself after it. */
+  lastCheckInPositionTicks?: number;
+  /** First successful poll that lacked the session, while it is missing. */
+  missingSince?: Date;
   lastUpdateTime: Date;
   isPaused: boolean;
   playMethod?: string;

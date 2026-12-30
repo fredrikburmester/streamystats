@@ -34,6 +34,15 @@ const POLL_INTERVAL_MS = 5000; // Hardcoded 5 seconds
 const JELLYFIN_TIMEOUT_MS = 10_000; // 10s timeout per server
 const JELLYFIN_RETRIES = 1;
 const DB_STATEMENT_TIMEOUT_MS = 10_000;
+// Jellyfin can leave a playing session out of single /Sessions responses, so a
+// play only ends once polls have lacked it for this long.
+const MISSING_SESSION_GRACE_MS = 30_000;
+// Time between two sightings that counts as watched without further proof
+const UNPROVEN_GAP_SECONDS = 15;
+// Jellyfin moves the position of a playing session forward by itself, so only
+// check-ins show that the player is still there. Same limit as Jellyfin's own
+// idle playback check.
+const SILENT_PLAYER_LIMIT_MS = 5 * 60_000;
 
 function setLocalStatementTimeoutSql(ms: number) {
   const safeMs = Math.max(0, Math.floor(ms));
@@ -46,6 +55,7 @@ function setLocalStatementTimeoutSql(ms: number) {
 interface SessionChanges {
   newSessions: JellyfinSession[];
   updatedSessions: JellyfinSession[];
+  missingSessions: Array<{ key: string; session: TrackedSession }>;
   endedSessions: Array<{ key: string; session: TrackedSession }>;
 }
 
@@ -271,11 +281,18 @@ class SessionPoller {
     const trackedSessions = this.trackedSessions.get(serverKey) || new Map();
 
     const filteredSessions = this.filterValidSessions(currentSessions);
-    const changes = this.detectSessionChanges(filteredSessions, trackedSessions);
+    const changes = this.detectSessionChanges({
+      currentSessions: filteredSessions,
+      trackedSessions,
+      now: new Date(),
+    });
 
     // Handle new sessions
     const newTracked = await this.handleNewSessions(server, changes.newSessions);
     const mergedSessions = new Map([...trackedSessions, ...newTracked]);
+    for (const { key, session } of changes.missingSessions) {
+      mergedSessions.set(key, session);
+    }
 
     // Handle updated sessions
     const updatedSessions = await this.handleUpdatedSessions(
@@ -336,6 +353,8 @@ class SessionPoller {
         startTime: now,
         lastActivityDate: this.parseDate(session.LastActivityDate),
         lastPlaybackCheckIn: this.parseDate(session.LastPlaybackCheckIn),
+        lastCheckInSeenAt: session.LastPlaybackCheckIn ? now : undefined,
+        lastCheckInPositionTicks: playState.PositionTicks || 0,
         lastUpdateTime: now,
         isPaused,
         playMethod: playState.PlayMethod,
@@ -403,9 +422,15 @@ class SessionPoller {
         currentPosition < 100_000_000 &&
         tracked.playDuration > 30;
 
-      if (itemChanged || positionReset) {
+      // Jellyfin 10 keeps one session per device, whoever is signed in on it
+      const userChanged =
+        Boolean(session.UserId && tracked.userJellyfinId) &&
+        session.UserId !== tracked.userJellyfinId;
+
+      if (itemChanged || userChanged || positionReset) {
         // End current session
-        const finalDuration = this.getFinalDuration(tracked, now);
+        const endTime = this.getEndTime(tracked, now);
+        const finalDuration = this.getFinalDuration(tracked, endTime);
 
         if (finalDuration > 1) {
           const percentComplete = this.getPercentComplete(tracked);
@@ -414,7 +439,8 @@ class SessionPoller {
             tracked,
             finalDuration,
             percentComplete,
-            percentComplete > 90
+            percentComplete > 90,
+            endTime
           );
         }
 
@@ -423,7 +449,11 @@ class SessionPoller {
         if (!newTracked) continue;
         log("session", {
           action: "new",
-          reason: itemChanged ? "item-changed" : "position-reset",
+          reason: itemChanged
+            ? "item-changed"
+            : userChanged
+              ? "user-changed"
+              : "position-reset",
           serverId: server.id,
           user: newTracked.userName,
           content: newTracked.itemName,
@@ -434,7 +464,26 @@ class SessionPoller {
 
       // Update existing session
       const currentPaused = playState.IsPaused || false;
-      const updatedDuration = this.calculateDuration(tracked, currentPaused);
+      const lastPlaybackCheckIn =
+        this.parseDate(session.LastPlaybackCheckIn) || tracked.lastPlaybackCheckIn;
+      // Timed with our own clock, since Jellyfin's may be set differently
+      const checkedIn =
+        lastPlaybackCheckIn?.getTime() !== tracked.lastPlaybackCheckIn?.getTime();
+      const lastCheckInSeenAt = checkedIn ? now : tracked.lastCheckInSeenAt;
+      const lastCheckInPositionTicks = checkedIn
+        ? currentPosition
+        : tracked.lastCheckInPositionTicks;
+      const sighted = { ...tracked, lastCheckInSeenAt };
+      const updatedDuration = this.calculateDuration({
+        tracked: sighted,
+        positionTicks: currentPosition,
+        now,
+      });
+      // Without this, a player that is gone would still reach the end of the item
+      const positionTicks =
+        !currentPaused && this.isPlayerSilent(sighted, now)
+          ? (lastCheckInPositionTicks ?? currentPosition)
+          : currentPosition;
       const transcodingInfo = session.TranscodingInfo;
 
       // Log pause/resume when state changes
@@ -450,7 +499,7 @@ class SessionPoller {
 
       const updatedRecord: TrackedSession = {
         ...tracked,
-        positionTicks: currentPosition,
+        positionTicks,
         isPaused: currentPaused,
         lastActivityDate: this.parseDate(session.LastActivityDate),
         lastUpdateTime: now,
@@ -458,8 +507,10 @@ class SessionPoller {
         applicationVersion: session.ApplicationVersion || tracked.applicationVersion,
         isActive: session.IsActive ?? tracked.isActive,
         remoteEndPoint: session.RemoteEndPoint || tracked.remoteEndPoint,
-        lastPlaybackCheckIn:
-          this.parseDate(session.LastPlaybackCheckIn) || tracked.lastPlaybackCheckIn,
+        lastPlaybackCheckIn,
+        lastCheckInSeenAt,
+        lastCheckInPositionTicks,
+        missingSince: undefined,
         isMuted: playState.IsMuted ?? tracked.isMuted,
         volumeLevel: playState.VolumeLevel ?? tracked.volumeLevel,
         audioStreamIndex: playState.AudioStreamIndex ?? tracked.audioStreamIndex,
@@ -498,7 +549,8 @@ class SessionPoller {
     const now = new Date();
 
     for (const { key, session: tracked } of endedSessions) {
-      const finalDuration = this.getFinalDuration(tracked, now);
+      const endTime = this.getEndTime(tracked, now);
+      const finalDuration = this.getFinalDuration(tracked, endTime);
 
       if (finalDuration > 1) {
         const percentComplete = this.getPercentComplete(tracked);
@@ -519,7 +571,8 @@ class SessionPoller {
           tracked,
           finalDuration,
           percentComplete,
-          completed
+          completed,
+          endTime
         );
       }
 
@@ -560,6 +613,8 @@ class SessionPoller {
       lastUpdateTime: now,
       lastActivityDate: this.parseDate(session.LastActivityDate),
       lastPlaybackCheckIn: this.parseDate(session.LastPlaybackCheckIn),
+      lastCheckInSeenAt: session.LastPlaybackCheckIn ? now : undefined,
+      lastCheckInPositionTicks: playState.PositionTicks || 0,
       playDuration: 0,
       sessionId: session.Id,
       applicationVersion: session.ApplicationVersion,
@@ -665,7 +720,8 @@ class SessionPoller {
     tracked: TrackedSession,
     finalDuration: number,
     percentComplete: number,
-    completed: boolean
+    completed: boolean,
+    endTime: Date
   ): Promise<void> {
     try {
       await db.transaction(async (tx) => {
@@ -743,7 +799,7 @@ class SessionPoller {
           seasonId: tracked.seasonId,
           playDuration: finalDuration,
           startTime: tracked.startTime,
-          endTime: new Date(),
+          endTime,
           lastActivityDate: tracked.lastActivityDate,
           lastPlaybackCheckIn: tracked.lastPlaybackCheckIn,
           runtimeTicks: tracked.runtimeTicks,
@@ -869,7 +925,6 @@ class SessionPoller {
         const map = this.trackedSessions.get(serverKey) ?? new Map<string, TrackedSession>();
         const tracked = this.deserializeTrackedSession(row.payload);
         if (!tracked) continue;
-        tracked.lastUpdateTime = new Date();
         map.set(row.sessionKey, tracked);
         this.trackedSessions.set(serverKey, map);
       }
@@ -898,7 +953,8 @@ class SessionPoller {
         if (!server) continue;
 
         for (const session of sessionsMap.values()) {
-          const finalDuration = this.getFinalDuration(session, new Date());
+          const endTime = this.getEndTime(session, new Date());
+          const finalDuration = this.getFinalDuration(session, endTime);
           if (finalDuration <= 1) continue;
 
           const percentComplete = this.getPercentComplete(session);
@@ -907,7 +963,8 @@ class SessionPoller {
             session,
             finalDuration,
             percentComplete,
-            percentComplete > 90
+            percentComplete > 90,
+            endTime
           );
         }
       }
@@ -993,10 +1050,15 @@ class SessionPoller {
     });
   }
 
-  private detectSessionChanges(
-    currentSessions: JellyfinSession[],
-    trackedSessions: Map<string, TrackedSession>
-  ): SessionChanges {
+  private detectSessionChanges({
+    currentSessions,
+    trackedSessions,
+    now,
+  }: {
+    currentSessions: JellyfinSession[];
+    trackedSessions: Map<string, TrackedSession>;
+    now: Date;
+  }): SessionChanges {
     const currentMap = new Map<string, JellyfinSession>();
     const newSessions: JellyfinSession[] = [];
     const updatedSessions: JellyfinSession[] = [];
@@ -1008,52 +1070,98 @@ class SessionPoller {
       else newSessions.push(session);
     }
 
-    const endedSessions: Array<{ key: string; session: TrackedSession }> = [];
+    const missingSessions: SessionChanges["missingSessions"] = [];
+    const endedSessions: SessionChanges["endedSessions"] = [];
     for (const [key, session] of trackedSessions.entries()) {
-      if (!currentMap.has(key)) endedSessions.push({ key, session });
+      if (currentMap.has(key)) continue;
+      // Counted from the first poll that lacked it rather than from when it was
+      // last seen, since failed polls in between say nothing about the session
+      const missingSince = session.missingSince ?? now;
+      if (now.getTime() - missingSince.getTime() >= MISSING_SESSION_GRACE_MS) {
+        endedSessions.push({ key, session });
+      } else {
+        missingSessions.push({ key, session: { ...session, missingSince } });
+      }
     }
 
-    return { newSessions, updatedSessions, endedSessions };
+    return { newSessions, updatedSessions, missingSessions, endedSessions };
   }
 
-  calculateDuration(tracked: TrackedSession, currentPaused: boolean): number {
-    const wasPaused = tracked.isPaused;
-    const now = Date.now();
-    const elapsedSinceLastUpdate = Math.floor(
-      (now - tracked.lastUpdateTime.getTime()) / 1000
-    );
-    const maxGapSeconds = Math.max(
-      15,
-      Math.ceil((this.currentPollIntervalMs / 1000) * 2)
-    );
-    const clampedElapsed = Math.min(
-      Math.max(0, elapsedSinceLastUpdate),
-      maxGapSeconds
-    );
-
-    // Was playing, now paused or still playing - add elapsed time
-    if (!wasPaused) {
-      return tracked.playDuration + clampedElapsed;
+  /** Play time up to now, for a session that is seen again at positionTicks. */
+  calculateDuration({
+    tracked,
+    positionTicks,
+    now,
+  }: {
+    tracked: TrackedSession;
+    positionTicks: number;
+    now: Date;
+  }): number {
+    if (tracked.isPaused || this.isPlayerSilent(tracked, now)) {
+      return tracked.playDuration;
     }
 
-    // Was paused, now playing or still paused - no change
-    return tracked.playDuration;
+    const elapsedSeconds = Math.max(
+      0,
+      Math.floor((now.getTime() - tracked.lastUpdateTime.getTime()) / 1000)
+    );
+    if (elapsedSeconds <= UNPROVEN_GAP_SECONDS) {
+      return tracked.playDuration + elapsedSeconds;
+    }
+
+    // A longer gap was watched as far as the position moved on during it. If it
+    // did not, the play was stopped and resumed.
+    const maxGapSeconds = Math.max(
+      (MISSING_SESSION_GRACE_MS + POLL_INTERVAL_MS) / 1000,
+      Math.ceil((this.currentPollIntervalMs / 1000) * 2)
+    );
+    const advancedSeconds = Math.floor(
+      (positionTicks - tracked.positionTicks) / 10_000_000
+    );
+    const watchedSeconds = Math.max(
+      UNPROVEN_GAP_SECONDS,
+      Math.min(elapsedSeconds, advancedSeconds, maxGapSeconds)
+    );
+    return tracked.playDuration + watchedSeconds;
   }
 
   getFinalDuration(tracked: TrackedSession, now: Date): number {
     let finalDuration = tracked.playDuration;
-    if (!tracked.isPaused) {
+    if (!tracked.isPaused && !this.isPlayerSilent(tracked, now)) {
       const timeDiff = Math.floor(
         (now.getTime() - tracked.lastUpdateTime.getTime()) / 1000
       );
-      const maxGapSeconds = Math.max(
-        15,
-        Math.ceil((this.currentPollIntervalMs / 1000) * 2)
+      const clampedTimeDiff = Math.min(
+        Math.max(0, timeDiff),
+        UNPROVEN_GAP_SECONDS
       );
-      const clampedTimeDiff = Math.min(Math.max(0, timeDiff), maxGapSeconds);
       finalDuration += clampedTimeDiff;
     }
     return finalDuration;
+  }
+
+  private isPlayerSilent(tracked: TrackedSession, now: Date): boolean {
+    // Without check-ins there is nothing to go by, so the play keeps counting
+    if (!tracked.lastCheckInSeenAt) return false;
+    return now.getTime() - tracked.lastCheckInSeenAt.getTime() > SILENT_PLAYER_LIMIT_MS;
+  }
+
+  /**
+   * When a play ended: one poll after it was last seen, as it may have been
+   * missing for a while since, or when its player was given up on.
+   */
+  private getEndTime(tracked: TrackedSession, now: Date): Date {
+    let endMs = Math.min(
+      now.getTime(),
+      tracked.lastUpdateTime.getTime() + POLL_INTERVAL_MS
+    );
+    if (!tracked.isPaused && tracked.lastCheckInSeenAt) {
+      endMs = Math.min(
+        endMs,
+        tracked.lastCheckInSeenAt.getTime() + SILENT_PLAYER_LIMIT_MS
+      );
+    }
+    return new Date(endMs);
   }
 
   private getPercentComplete(tracked: TrackedSession): number {
@@ -1078,7 +1186,9 @@ class SessionPoller {
       startTime: toIso(session.startTime),
       lastActivityDate: toIso(session.lastActivityDate),
       lastPlaybackCheckIn: toIso(session.lastPlaybackCheckIn),
+      lastCheckInSeenAt: toIso(session.lastCheckInSeenAt),
       lastUpdateTime: toIso(session.lastUpdateTime),
+      missingSince: null,
     };
   }
 
@@ -1099,12 +1209,20 @@ class SessionPoller {
     const startTime = parseDate(obj.startTime);
     if (!startTime) return null;
 
+    const lastPlaybackCheckIn = parseDate(obj.lastPlaybackCheckIn);
+    const lastUpdateTime = parseDate(obj.lastUpdateTime) ?? startTime;
+
     return {
       ...(obj as unknown as TrackedSession),
       startTime,
       lastActivityDate: parseDate(obj.lastActivityDate),
-      lastPlaybackCheckIn: parseDate(obj.lastPlaybackCheckIn),
-      lastUpdateTime: parseDate(obj.lastUpdateTime) ?? startTime,
+      lastPlaybackCheckIn,
+      // Not stored by versions before it existed
+      lastCheckInSeenAt:
+        parseDate(obj.lastCheckInSeenAt) ??
+        (lastPlaybackCheckIn ? lastUpdateTime : undefined),
+      lastUpdateTime,
+      missingSince: undefined,
     };
   }
 }
