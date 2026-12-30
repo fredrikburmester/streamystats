@@ -5,6 +5,7 @@ import { and, desc, eq, isNotNull, sql, sum } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
 import { isBetterDisplayName, normalizeGenre } from "./genres";
+import { genresOrSeriesGenres } from "./item-genres";
 
 export interface TasteProfile {
   userId: string;
@@ -155,7 +156,7 @@ export async function getUserTasteProfile(
       id: items.id,
       name: items.name,
       type: items.type,
-      genres: items.genres,
+      genres: genresOrSeriesGenres,
       embedding: items.embedding,
       watchTime: sum(sessions.playDuration).as("watchTime"),
     })

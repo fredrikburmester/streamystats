@@ -28,6 +28,9 @@ import {
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
 import { creditedItemId } from "./episode-credits";
+import { getStatisticsExclusions } from "./exclusions";
+import { genresOrSeriesGenres } from "./item-genres";
+import { countWatches } from "./rewatches";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 
 // =============================================================================
@@ -598,7 +601,6 @@ export async function getWrappedGenreStats(
     gte(sessions.startTime, start),
     lte(sessions.startTime, end),
     isNotNull(sessions.itemId),
-    isNotNull(items.genres),
   ];
 
   if (userExclusion) {
@@ -611,7 +613,7 @@ export async function getWrappedGenreStats(
   // Get genre stats using unnest
   const genreStats = await db
     .select({
-      genre: sql<string>`unnest(${items.genres})`.as("genre"),
+      genre: sql<string>`unnest(${genresOrSeriesGenres})`.as("genre"),
       watchTimeSeconds: sum(sessions.playDuration),
       playCount: count(sessions.id),
     })
@@ -621,7 +623,7 @@ export async function getWrappedGenreStats(
       and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
     )
     .where(and(...whereConditions))
-    .groupBy(sql`unnest(${items.genres})`)
+    .groupBy(sql`unnest(${genresOrSeriesGenres})`)
     .orderBy(desc(sum(sessions.playDuration)));
 
   // Calculate total for percentages
@@ -1203,14 +1205,13 @@ export async function getWrappedGenrePercentiles(
     gte(sessions.startTime, start),
     lte(sessions.startTime, end),
     isNotNull(sessions.itemId),
-    isNotNull(items.genres),
   ];
 
   if (itemLibraryExclusion) userWhereConditions.push(itemLibraryExclusion);
 
   const userGenreStats = await db
     .select({
-      genre: sql<string>`unnest(${items.genres})`.as("genre"),
+      genre: sql<string>`unnest(${genresOrSeriesGenres})`.as("genre"),
       watchTimeSeconds: sum(sessions.playDuration),
     })
     .from(sessions)
@@ -1219,7 +1220,7 @@ export async function getWrappedGenrePercentiles(
       and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
     )
     .where(and(...userWhereConditions))
-    .groupBy(sql`unnest(${items.genres})`)
+    .groupBy(sql`unnest(${genresOrSeriesGenres})`)
     .orderBy(desc(sum(sessions.playDuration)));
 
   if (userGenreStats.length === 0) {
@@ -1232,7 +1233,6 @@ export async function getWrappedGenrePercentiles(
     gte(sessions.startTime, start),
     lte(sessions.startTime, end),
     isNotNull(sessions.itemId),
-    isNotNull(items.genres),
     isNotNull(sessions.userId),
   ];
 
@@ -1243,7 +1243,7 @@ export async function getWrappedGenrePercentiles(
   const allUsersGenreStats = await db
     .select({
       odUserId: sessions.userId,
-      genre: sql<string>`unnest(${items.genres})`.as("genre"),
+      genre: sql<string>`unnest(${genresOrSeriesGenres})`.as("genre"),
       watchTimeSeconds: sum(sessions.playDuration),
     })
     .from(sessions)
@@ -1252,7 +1252,7 @@ export async function getWrappedGenrePercentiles(
       and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
     )
     .where(and(...serverWhereConditions))
-    .groupBy(sessions.userId, sql`unnest(${items.genres})`);
+    .groupBy(sessions.userId, sql`unnest(${genresOrSeriesGenres})`);
 
   // Calculate percentiles
   const userTopGenre = userGenreStats[0]?.genre;
