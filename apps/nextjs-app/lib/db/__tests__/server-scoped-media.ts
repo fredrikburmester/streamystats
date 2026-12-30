@@ -18,7 +18,8 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
-const { getItemDetails, getSeasonsAndEpisodes } = await import("../items");
+const { getItemDetails, getPlayedItemIds, getSeasonsAndEpisodes } =
+  await import("../items");
 const { getItemHistory } = await import("../history");
 const { getLibraryItemsWithStats } = await import("../library-statistics");
 const { getMostWatchedItems, getWatchTimeByLibrary } = await import(
@@ -220,6 +221,102 @@ describe.skipIf(!testUrl)("media queries with overlapping Jellyfin IDs", () => {
       });
       expect(loaded?.items).toHaveLength(1);
       expect(loaded?.items[0]?.item.name).toBe(server.name);
+    }
+  });
+
+  // Runs after the aggregation tests above because it adds items and plays.
+  test("a season adds up the plays of its own episodes only", async () => {
+    const seasonId = `season-${suffix}`;
+    const otherSeasonId = `other-season-${suffix}`;
+    const emptySeasonId = `empty-season-${suffix}`;
+    const seasonEpisodes = [
+      { id: `s2e1-${suffix}`, seasonId, playDuration: 100 },
+      { id: `s2e2-${suffix}`, seasonId, playDuration: 200 },
+      { id: `s3e1-${suffix}`, seasonId: otherSeasonId, playDuration: 4000 },
+    ];
+
+    for (const [index, server] of fixtures.entries()) {
+      await db.insert(items).values(
+        [seasonId, otherSeasonId, emptySeasonId].map((id) => ({
+          serverId: server.id,
+          id,
+          libraryId,
+          name: id,
+          type: "Season",
+          seriesId,
+          isFolder: true,
+          rawData: {},
+        })),
+      );
+      for (const episode of seasonEpisodes) {
+        await db.insert(items).values({
+          serverId: server.id,
+          id: episode.id,
+          libraryId,
+          name: episode.id,
+          type: "Episode",
+          seriesId,
+          seasonId: episode.seasonId,
+          isFolder: false,
+          rawData: {},
+        });
+        await db.insert(sessions).values({
+          id: `session-${episode.id}-${server.id}`,
+          serverId: server.id,
+          userId: `user-${server.id}`,
+          userName: "Fixture",
+          itemId: episode.id,
+          seriesId,
+          playDuration: (index + 1) * episode.playDuration,
+          startTime: new Date("2026-02-01T12:00:00Z"),
+          percentComplete: 50,
+          completed: false,
+          isPaused: false,
+          isMuted: false,
+          isActive: false,
+          rawData: {},
+        });
+      }
+    }
+
+    for (const [index, server] of fixtures.entries()) {
+      for (const userId of [undefined, `user-${server.id}`]) {
+        const season = await getItemDetails({
+          serverId: server.id,
+          itemId: seasonId,
+          userId,
+        });
+        expect(season?.totalViews).toBe(2);
+        expect(season?.totalWatchTime).toBe((index + 1) * 300);
+        expect(season?.completionRate).toBe(50);
+        expect(season?.firstWatched).toBe("2026-02-01T12:00:00.000000Z");
+        expect(season?.lastWatched).toBe("2026-02-01T12:00:00.000000Z");
+        expect(season?.usersWatched).toHaveLength(1);
+        expect(season?.usersWatched[0]?.watchCount).toBe(2);
+        expect(season?.watchHistory).toHaveLength(2);
+        expect(season?.watchCountByMonth[0]?.watchCount).toBe(2);
+      }
+
+      const empty = await getItemDetails({
+        serverId: server.id,
+        itemId: emptySeasonId,
+      });
+      expect(empty?.totalViews).toBe(0);
+      expect(empty?.watchHistory).toEqual([]);
+
+      const series = await getItemDetails({
+        serverId: server.id,
+        itemId: seriesId,
+      });
+      expect(series?.totalViews).toBe(4);
+
+      const withoutSeries = await getPlayedItemIds({
+        serverId: server.id,
+        item: { id: seasonId, type: "Season", seriesId: null },
+      });
+      expect(withoutSeries.sort()).toEqual(
+        [`s2e1-${suffix}`, `s2e2-${suffix}`].sort(),
+      );
     }
   });
 
