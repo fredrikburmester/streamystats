@@ -3,8 +3,6 @@ import { getJobQueue, JobTypes, latestQueueStats } from "../../jobs/queue";
 import { JELLYFIN_JOB_NAMES } from "../../jellyfin/workers";
 import { GEOLOCATION_JOB_NAMES } from "../../jobs/geolocation-jobs";
 import { SECURITY_SYNC_JOB_NAME } from "../../jobs/security-sync-job";
-import { db, jobResults } from "@streamystats/database";
-import { eq, desc } from "drizzle-orm";
 import { cancelJobsByName } from "./utils";
 
 const app = new Hono();
@@ -103,78 +101,6 @@ app.post("/cancel-all-for-server", async (c) => {
       },
       500
     );
-  }
-});
-
-app.get("/queue/:queueName/:jobId/status", async (c) => {
-  try {
-    const queueName = c.req.param("queueName");
-    const jobId = c.req.param("jobId");
-
-    const boss = await getJobQueue();
-    const job = await boss.getJobById(queueName, jobId);
-
-    if (!job) {
-      return c.json({ error: "Job not found" }, 404);
-    }
-
-    return c.json({
-      success: true,
-      job: {
-        id: job.id,
-        name: job.name,
-        state: job.state,
-        data: job.data,
-        output: job.output,
-        createdOn: job.createdOn,
-        startedOn: job.startedOn,
-        completedOn: job.completedOn,
-      },
-    });
-  } catch (error) {
-    console.error("Error fetching job status:", error);
-    return c.json({ error: "Failed to fetch job status" }, 500);
-  }
-});
-
-app.get("/results", async (c) => {
-  try {
-    const limit = parseInt(c.req.query("limit") || "20");
-    const status = c.req.query("status");
-    const jobName = c.req.query("jobName");
-
-    if (status) {
-      const results = await db
-        .select()
-        .from(jobResults)
-        .where(eq(jobResults.status, status))
-        .orderBy(desc(jobResults.createdAt))
-        .limit(limit);
-
-      return c.json({ success: true, results, count: results.length });
-    }
-
-    if (jobName) {
-      const results = await db
-        .select()
-        .from(jobResults)
-        .where(eq(jobResults.jobName, jobName))
-        .orderBy(desc(jobResults.createdAt))
-        .limit(limit);
-
-      return c.json({ success: true, results, count: results.length });
-    }
-
-    const results = await db
-      .select()
-      .from(jobResults)
-      .orderBy(desc(jobResults.createdAt))
-      .limit(limit);
-
-    return c.json({ success: true, results, count: results.length });
-  } catch (error) {
-    console.error("Error fetching job results:", error);
-    return c.json({ error: "Failed to fetch job results" }, 500);
   }
 });
 

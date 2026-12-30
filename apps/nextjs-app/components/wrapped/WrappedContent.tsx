@@ -1,3 +1,4 @@
+import { getViewerUserId } from "@/lib/db/users";
 import { getWrappedData } from "@/lib/db/wrapped";
 import type { ServerPublic } from "@/lib/types";
 import {
@@ -31,7 +32,12 @@ export async function WrappedContent({
   server,
   isAdminView = false,
 }: WrappedContentProps) {
-  const data = await getWrappedData({ serverId, userId, year });
+  const data = await getWrappedData({
+    serverId,
+    userId,
+    year,
+    viewerUserId: await getViewerUserId(),
+  });
 
   const firstGenre = data.overview.firstWatch?.genres?.[0];
   const lastGenre = data.overview.lastWatch?.genres?.[0];

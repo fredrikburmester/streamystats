@@ -8,7 +8,7 @@ import { normalizeAnthropicBaseUrl } from "@/lib/ai/anthropic-url";
 import { type ChatProvider, createChatModel } from "@/lib/ai/providers";
 import { parseDeviceName } from "@/lib/device";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
-import type { ServerPublic } from "@/lib/types";
+import type { ServerPublic, SignInServer } from "@/lib/types";
 
 type ServerPublicSelectRow = Omit<
   ServerPublic,
@@ -74,6 +74,13 @@ export const getServers = async (): Promise<ServerPublic[]> => {
   return rows.map((r) => toServerPublic(r as ServerPublicSelectRow));
 };
 
+/** The servers to choose from when signing in */
+export const getSignInServers = async (): Promise<SignInServer[]> => {
+  return await db
+    .select({ id: servers.id, name: servers.name, url: servers.url })
+    .from(servers);
+};
+
 export const getServer = async ({
   serverId,
 }: {
@@ -121,6 +128,27 @@ const cancelServerJobs = async (serverId: number): Promise<void> => {
 };
 
 /**
+ * Has the job server drop the recurring jobs of servers that are gone
+ */
+const removeOrphanedSchedules = async (): Promise<void> => {
+  const jobServerUrl =
+    process.env.JOB_SERVER_URL && process.env.JOB_SERVER_URL !== "undefined"
+      ? process.env.JOB_SERVER_URL
+      : "http://localhost:3005";
+
+  try {
+    const response = await fetch(
+      `${jobServerUrl}/api/jobs/scheduler/remove-orphaned-schedules`,
+      { method: "POST", signal: AbortSignal.timeout(10000) },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    // Non-critical: the job server also does this when it starts
+    console.warn("Failed to remove the schedules of a deleted server:", error);
+  }
+};
+
+/**
  * Deletes a server and all its associated data
  * This will cascade delete all related users, libraries, activities, sessions, and items
  * Also cancels any queued jobs for the server
@@ -153,6 +181,9 @@ export const deleteServer = async ({
     await cancelServerJobs(serverId);
 
     await db.delete(servers).where(eq(servers.id, serverId));
+
+    // After the delete, so a server that could not be deleted keeps its schedules
+    await removeOrphanedSchedules();
 
     return {
       success: true,

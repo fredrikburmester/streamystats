@@ -25,10 +25,12 @@ import { getIdentityKeys } from "./item-identity";
 import { resolveItemName, UNTITLED_ITEM_NAME } from "./item-name";
 import { formatError } from "../../utils/format-error";
 import {
+  findItemIdsStoredUnder,
   findUnlistedItemIds,
   recordItemLibrary,
   removeItemLibrary,
 } from "./item-libraries";
+import { deleteUnusedLibraries, findRemovedLibraries } from "./libraries";
 
 type ItemSyncTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -86,10 +88,14 @@ export async function syncItems(
         )
       : eq(libraries.serverId, server.id);
 
-    const serverLibraries = await db
-      .select()
-      .from(libraries)
-      .where(libraryCondition);
+    // Jellyfin answers with an error when asked for a removed library's items
+    const { removedIds } = await findRemovedLibraries({
+      serverId: server.id,
+      client,
+    });
+    const serverLibraries = (
+      await db.select().from(libraries).where(libraryCondition)
+    ).filter((library) => !removedIds.has(library.id));
 
     if (serverLibraries.length === 0) {
       const errorMsg = options.libraryId
@@ -235,11 +241,24 @@ export async function syncItems(
     }
 
     try {
+      // A renamed library is a new one to Jellyfin, with the same items
+      for (const libraryId of removedIds) {
+        unlistedByLibrary.set(
+          libraryId,
+          await findItemIdsStoredUnder({ serverId: server.id, libraryId })
+        );
+      }
       await removeLeftLibraries({
         serverId: server.id,
         listedIn,
         unlistedByLibrary,
       });
+      if (removedIds.size > 0) {
+        await deleteUnusedLibraries({
+          serverId: server.id,
+          libraryIds: Array.from(removedIds),
+        });
+      }
     } catch (error) {
       metrics.incrementErrors();
       errors.push(`Item libraries: ${formatError(error)}`);

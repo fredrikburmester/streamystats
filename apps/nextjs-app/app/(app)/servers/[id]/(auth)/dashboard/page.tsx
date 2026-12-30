@@ -90,7 +90,6 @@ async function GeneralStats({ server }: { server: ServerPublic }) {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* <ServerSetupMonitor serverId={server.id} serverName={server.name} /> */}
       {seasonalData && (
         <SeasonalRecommendations data={seasonalData} server={server} />
       )}

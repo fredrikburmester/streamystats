@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   ActivitySquare,
   Clock,
@@ -24,7 +25,8 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import type { SearchResult, SearchResults } from "@/lib/db/search";
+import type { SearchResult } from "@/lib/db/search";
+import { getSearchView, globalSearchQuery } from "@/lib/global-search-query";
 
 interface GlobalSearchProps {
   serverUrl?: string;
@@ -162,9 +164,13 @@ export function GlobalSearch({ serverUrl }: GlobalSearchProps) {
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [debouncedQuery] = useDebounce(query, 300);
-  const [results, setResults] = useState<SearchResults | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const term = query.trim();
+  const [requestedTerm] = useDebounce(term, 300);
+  const {
+    data: results,
+    isError,
+    isPlaceholderData,
+  } = useQuery(globalSearchQuery({ serverId, term: requestedTerm }));
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -199,33 +205,6 @@ export function GlobalSearch({ serverUrl }: GlobalSearchProps) {
     }
   }, [open]);
 
-  // Fetch search results
-  useEffect(() => {
-    const fetchResults = async () => {
-      if (!debouncedQuery.trim()) {
-        setResults(null);
-        return;
-      }
-
-      setIsLoading(true);
-      try {
-        const response = await fetch(
-          `/api/search?q=${encodeURIComponent(debouncedQuery)}&limit=10`,
-        );
-        if (response.ok) {
-          const data = await response.json();
-          setResults(data.data);
-        }
-      } catch (error) {
-        // Silently fail
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchResults();
-  }, [debouncedQuery]);
-
   const handleInputFocus = useCallback(() => {
     setOpen(true);
   }, []);
@@ -233,11 +212,16 @@ export function GlobalSearch({ serverUrl }: GlobalSearchProps) {
   const handleSelect = useCallback(() => {
     setOpen(false);
     setQuery("");
-    setResults(null);
   }, []);
 
-  const hasResults = results && results.total > 0;
-  const showDropdown = open && (query.trim().length > 0 || isLoading);
+  const view = getSearchView({
+    term,
+    requestedTerm,
+    results,
+    isPlaceholder: isPlaceholderData,
+    isError,
+  });
+  const showDropdown = open && term.length > 0;
 
   return (
     <div ref={containerRef} className="relative w-full max-w-xl ml-auto">
@@ -259,17 +243,21 @@ export function GlobalSearch({ serverUrl }: GlobalSearchProps) {
 
         {showDropdown && (
           <CommandList className="absolute top-full left-0 right-0 z-50 mt-1 max-h-[400px] overflow-y-auto rounded-lg border bg-popover shadow-lg">
-            {isLoading && !results && (
+            {view === "searching" && (
               <div className="py-6 text-center text-sm text-muted-foreground">
                 Searching...
               </div>
             )}
 
-            {!isLoading && !hasResults && query.trim() && (
-              <CommandEmpty>No results found.</CommandEmpty>
+            {view === "failed" && (
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                Search failed. Try again.
+              </div>
             )}
 
-            {hasResults && (
+            {view === "empty" && <CommandEmpty>No results found.</CommandEmpty>}
+
+            {view === "results" && results && (
               <>
                 {results.items.length > 0 && (
                   <CommandGroup heading="Media">

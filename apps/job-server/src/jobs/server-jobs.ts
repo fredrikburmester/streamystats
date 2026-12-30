@@ -6,6 +6,7 @@ import { structuredLog as log } from "../utils/structured-log";
 import { getInternalUrl } from "../utils/server-url";
 import type { PgBossJob, AddServerJobData } from "../types/job-status";
 import { STREAMYSTATS_VERSION } from "../utils/version";
+import { activityScheduler } from "./scheduler";
 
 export { STREAMYSTATS_VERSION };
 
@@ -50,17 +51,23 @@ export async function addServerJob(job: PgBossJob<AddServerJobData>) {
       .insert(servers)
       .values(newServer)
       .returning();
+    for (const server of insertedServers) {
+      await activityScheduler.scheduleNewServer(server.id, server.name);
+    }
     const processingTime = Date.now() - startTime;
 
     await logJobResult(
       job.id,
       "add-server",
       "completed",
-      insertedServers[0],
+      { serverId: insertedServers[0].id },
       processingTime
     );
 
-    return { success: true, server: insertedServers[0] };
+    return {
+      success: true,
+      server: { id: insertedServers[0].id, name: insertedServers[0].name },
+    };
   } catch (error) {
     const processingTime = Date.now() - startTime;
     await logJobResult(

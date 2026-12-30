@@ -19,6 +19,7 @@ export {
 
 // Export all schema tables and types
 export * from "./schema";
+export * from "./library-state";
 export * from "./user-merge";
 export * from "./user-merge-backup";
 

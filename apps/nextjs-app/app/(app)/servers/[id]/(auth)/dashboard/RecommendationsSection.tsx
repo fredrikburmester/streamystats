@@ -2,7 +2,7 @@
 
 import { EyeOffIcon, Link2, type LucideIcon, TrendingUp } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +14,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useInfiniteList } from "@/hooks/useInfiniteList";
 import type { ServerPublic } from "@/lib/types";
+import { LoadMoreError } from "./LoadMoreError";
 import type {
   RecommendationCardItem,
   RecommendationListItem,
@@ -36,7 +38,7 @@ interface RecommendationsSectionProps {
   }>;
   formatRuntime?: (ticks: number | null) => string | null;
   emptyMessage: string;
-  fetchNextPage?: (offset: number) => Promise<RecommendationListItem[]>;
+  fetchNextPage: (offset: number) => Promise<RecommendationListItem[]>;
 }
 
 export function RecommendationsSection({
@@ -52,11 +54,12 @@ export function RecommendationsSection({
 }: RecommendationsSectionProps & {
   recommendations: RecommendationListItem[];
 }) {
-  const [items, setItems] = useState(recommendations);
+  const { items, updateItems, sentinelRef, failed, isLoading, retry } =
+    useInfiniteList({
+      initialItems: recommendations,
+      fetchPage: fetchNextPage,
+    });
   const [hidingItems, setHidingItems] = useState<Set<string>>(new Set());
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const handleHideRecommendation = async (
     recommendation: RecommendationListItem,
@@ -74,7 +77,7 @@ export function RecommendationsSection({
       const result = await onHideRecommendation(server.id, jellyfinId);
 
       if (result.success) {
-        setItems((prev) => prev.filter((rec) => rec.item.id !== jellyfinId));
+        updateItems((prev) => prev.filter((rec) => rec.item.id !== jellyfinId));
         toast.success("Recommendation hidden successfully");
       } else {
         toast.error(result.error || "Failed to hide recommendation");
@@ -96,49 +99,6 @@ export function RecommendationsSection({
     if (similarity >= 0.6) return "text-blue-500";
     return "text-yellow-500";
   };
-
-  useEffect(() => {
-    setItems(recommendations);
-    setHasMore(true);
-  }, [recommendations]);
-
-  useEffect(() => {
-    if (!fetchNextPage || !sentinelRef.current) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries;
-        if (entry?.isIntersecting && !isLoading && hasMore) {
-          setIsLoading(true);
-          fetchNextPage(items.length)
-            .then((newItems) => {
-              if (newItems.length === 0) {
-                setHasMore(false);
-              } else {
-                setItems((prev) => [...prev, ...newItems]);
-              }
-            })
-            .catch((error) => {
-              console.error("Error fetching next page:", error);
-            })
-            .finally(() => {
-              setIsLoading(false);
-            });
-        }
-      },
-      {
-        root: null,
-        rootMargin: "100px",
-        threshold: 0.1,
-      },
-    );
-
-    observer.observe(sentinelRef.current);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [fetchNextPage, items.length, isLoading, hasMore]);
 
   if (!items || !Array.isArray(items) || items.length === 0) {
     return (
@@ -347,9 +307,10 @@ export function RecommendationsSection({
                       </div>
                     );
                   })}
-                  {fetchNextPage && (
-                    <div ref={sentinelRef} className="flex-shrink-0 w-4" />
+                  {failed && (
+                    <LoadMoreError isRetrying={isLoading} onRetry={retry} />
                   )}
+                  <div ref={sentinelRef} className="flex-shrink-0 w-4" />
                 </div>
                 <ScrollBar orientation="horizontal" />
               </ScrollArea>

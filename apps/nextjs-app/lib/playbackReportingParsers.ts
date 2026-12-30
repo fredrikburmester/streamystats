@@ -1,3 +1,5 @@
+import { toDate } from "date-fns-tz";
+
 // =============================================================================
 // Playback Reporting Parsers - Pure functions for parsing TSV/JSON data
 // =============================================================================
@@ -25,7 +27,6 @@ export interface PlayMethodParsed {
 
 export interface PlaybackRow {
   timestampRaw: string;
-  timestampMs?: number;
   userId: string;
   itemId: string;
   itemType: ItemType;
@@ -51,40 +52,19 @@ export interface EpisodeInfo {
 // =============================================================================
 
 /**
- * Parse .NET-style timestamp with variable fractional precision (0-7 digits).
- * Format: "YYYY-MM-DD HH:mm:ss.fffffff"
- * Returns milliseconds since epoch or undefined if invalid.
+ * Parse a timestamp from an export to milliseconds since epoch.
+ * The plugin writes the Jellyfin server's local time without saying which zone
+ * that is ("YYYY-MM-DD HH:mm:ss.fffffff", 0-7 decimals), so the caller has to.
+ * An offset in the timestamp itself wins.
  */
-export function parseDotNetTimestamp(raw: string): number | undefined {
-  const s = raw.trim();
-  const spaceIdx = s.indexOf(" ");
-  if (spaceIdx < 0) return undefined;
-
-  const datePart = s.slice(0, spaceIdx);
-  const timePart = s.slice(spaceIdx + 1);
-
-  const dateParts = datePart.split("-");
-  if (dateParts.length !== 3) return undefined;
-
-  const year = Number(dateParts[0]);
-  const month = Number(dateParts[1]);
-  const day = Number(dateParts[2]);
-
-  const [timeOnly, frac] = timePart.split(".");
-  const timeParts = timeOnly.split(":");
-  if (timeParts.length !== 3) return undefined;
-
-  const hours = Number(timeParts[0]);
-  const minutes = Number(timeParts[1]);
-  const seconds = Number(timeParts[2]);
-
-  // Convert fractional part to milliseconds (pad/truncate to 3 digits)
-  const fracStr = (frac ?? "").trim();
-  const msStr = `${fracStr}000`.slice(0, 3);
-  const ms = Number(msStr);
-
-  const dt = new Date(year, month - 1, day, hours, minutes, seconds, ms);
-  const result = dt.getTime();
+export function parseTimestamp({
+  raw,
+  timeZone,
+}: {
+  raw: string;
+  timeZone: string;
+}): number | undefined {
+  const result = toDate(raw.trim(), { timeZone }).getTime();
   return Number.isFinite(result) ? result : undefined;
 }
 
@@ -222,7 +202,6 @@ export function parseTsvLine(line: string): PlaybackRow | null {
 
   return {
     timestampRaw,
-    timestampMs: parseDotNetTimestamp(timestampRaw),
     userId,
     itemId,
     itemType,
@@ -238,6 +217,18 @@ export function parseTsvLine(line: string): PlaybackRow | null {
       : 0,
     positionKind,
   };
+}
+
+/**
+ * The latest play in a piece from the end of a TSV export, which is in order
+ * of time. The piece may start in the middle of a line.
+ */
+export function findLastPlay(text: string): PlaybackRow | null {
+  for (const line of text.split("\n").reverse()) {
+    const row = parseTsvLine(line);
+    if (row) return row;
+  }
+  return null;
 }
 
 /**

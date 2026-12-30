@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
   const watchlists = await getWatchlistsForUser({
     serverId: session.serverId,
     userId: session.id,
+    viewerUserId: session.isAdmin ? undefined : session.id,
   });
 
   return jsonResponse({ data: watchlists });

@@ -13,7 +13,7 @@ import { ResponsiveFingerprint } from "@/components/TasteFingerprint";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getServer } from "@/lib/db/server";
 import { getUserTasteProfile } from "@/lib/db/taste-profile";
-import { getUserById } from "@/lib/db/users";
+import { getUserById, getViewerUserId } from "@/lib/db/users";
 import { formatDuration } from "@/lib/utils";
 
 export default async function FingerprintPage({
@@ -33,7 +33,12 @@ export default async function FingerprintPage({
     redirect("/");
   }
 
-  const profile = await getUserTasteProfile(server.id, userId, user.name);
+  const profile = await getUserTasteProfile(
+    server.id,
+    userId,
+    user.name,
+    await getViewerUserId(),
+  );
 
   const topGenres = Object.entries(profile.genreWeights)
     .sort((a, b) => b[1] - a[1])

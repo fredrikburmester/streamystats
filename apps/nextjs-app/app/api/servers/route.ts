@@ -1,11 +1,11 @@
 import { requireAdmin } from "@/lib/api-auth";
-import { getServers } from "@/lib/db/server";
+import { getServers, getSignInServers } from "@/lib/db/server";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
 import { createServer } from "@/lib/server";
 
 export async function GET() {
   try {
-    const servers = await getServers();
+    const servers = await getSignInServers();
     return new Response(JSON.stringify(servers), {
       status: 200,
       headers: {
@@ -85,6 +85,7 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const { name, url, apiKey, ...otherFields } = body;
+    const internalUrl = otherFields.internalUrl || undefined;
 
     if (!name || !url || !apiKey) {
       return new Response(
@@ -101,7 +102,8 @@ export async function POST(request: Request) {
     }
 
     // Validate the API key belongs to an admin on the target Jellyfin server
-    const validation = await validateJellyfinAdmin(url, apiKey);
+    // at the address the job server will use, as url may only work for browsers
+    const validation = await validateJellyfinAdmin(internalUrl ?? url, apiKey);
     if (!validation.valid) {
       return new Response(
         JSON.stringify({
@@ -116,9 +118,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await createServer({ name, url, apiKey, ...otherFields });
+    const result = await createServer({
+      ...otherFields,
+      name,
+      url,
+      internalUrl,
+      apiKey,
+    });
     return new Response(JSON.stringify(result), {
-      status: 201,
+      status: result.success ? 201 : 400,
       headers: {
         "Content-Type": "application/json",
       },

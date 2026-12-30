@@ -3,13 +3,28 @@ import "server-only";
 import {
   activities,
   db,
+  itemPeople,
   items,
   libraries,
+  people,
   sessions,
   users,
   watchlists,
 } from "@streamystats/database";
-import { and, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import {
+  type AnyColumn,
+  and,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { getStatisticsExclusions } from "./exclusions";
 
 /**
@@ -42,108 +57,259 @@ export type SearchResults = {
 };
 
 /**
- * Convert search query to tsquery format for PostgreSQL full-text search
- * Handles simple queries with plainto_tsquery for basic searches
+ * What a search can be limited to
  */
-function buildTsQuery(query: string): string {
-  // Clean and prepare the query
-  const cleaned = query
-    .trim()
-    .replace(/[^\w\s]/g, " ")
-    .trim();
-  if (!cleaned) return "";
+const SEARCH_FILTER_TYPES = [
+  "all", // All types (default)
+  "media", // All media items (movies, series, episodes, etc.)
+  "movies", // Movies only
+  "series", // TV series only
+  "episodes", // Episodes only
+  "audio", // Audio/music only
+  "people", // All people (actors, directors, writers)
+  "actors", // Actors only
+  "directors", // Directors only
+  "writers", // Writers only
+  "users", // Jellyfin users
+  "watchlists", // Watchlists
+  "activities", // Activities
+  "sessions", // Sessions/history
+] as const;
 
-  // Use plainto_tsquery for simple text search (handles spaces automatically)
-  return cleaned;
+export type SearchFilterType = (typeof SEARCH_FILTER_TYPES)[number];
+
+export function isSearchFilterType(
+  value: string | null,
+): value is SearchFilterType {
+  return SEARCH_FILTER_TYPES.some((type) => type === value);
+}
+
+const ITEM_TYPES: Partial<Record<SearchFilterType, string[]>> = {
+  movies: ["Movie"],
+  series: ["Series"],
+  episodes: ["Episode"],
+  audio: ["Audio", "MusicAlbum", "MusicArtist", "MusicVideo"],
+};
+
+const PERSON_TYPES: Partial<Record<SearchFilterType, string>> = {
+  actors: "Actor",
+  directors: "Director",
+  writers: "Writer",
+};
+
+// Longer than any title, and it bounds the cost of comparing trigrams.
+const MAX_QUERY_LENGTH = 200;
+
+// A wrong letter in the middle of a five-letter word leaves a similarity of
+// 0.5, which pg_trgm's default of 0.6 would miss.
+const FUZZY_THRESHOLD = 0.5;
+
+/** Match the text itself: %, _ and \ mean something in a LIKE pattern. */
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, "\\$&");
+}
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function anyColumn(
+  columns: AnyColumn[],
+  condition: (column: AnyColumn) => SQL,
+): SQL {
+  return sql`(${sql.join(columns.map(condition), sql` OR `)})`;
+}
+
+function containsText(columns: AnyColumn[], query: string): SQL {
+  return anyColumn(columns, (column) =>
+    ilike(column, `%${escapeLike(query)}%`),
+  );
 }
 
 /**
- * Search items (movies, series, episodes, etc.)
- * Uses full-text search, ILIKE, and trigram similarity for fuzzy matching
+ * The conditions for finding the text in a title, to be tried in order until
+ * there are enough results. A trigram index can't look up one or two letters
+ * in the middle of a word, only at the start of one, so that goes first.
  */
-async function searchItems(
-  serverId: number,
-  query: string,
-  limit: number = 10,
-  viewerUserId?: string,
-): Promise<SearchResult[]> {
-  const searchQuery = buildTsQuery(query);
-  if (!searchQuery) return [];
+function literalConditions(columns: AnyColumn[], query: string): SQL[] {
+  const contains = containsText(columns, query);
+  if ([...query].length > 2) return [contains];
 
+  const text = escapeLike(query);
+  const startsWord = anyColumn(
+    columns,
+    (column) =>
+      sql`${ilike(column, `${text}%`)} OR ${ilike(column, `% ${text}%`)}`,
+  );
+  return [startsWord, contains];
+}
+
+/** Exact title, then prefix, start of a word, and anywhere in it. */
+function literalRank(columns: AnyColumn[], query: string): SQL<number> {
+  const text = escapeLike(query);
+  const wordStart = `\\m${escapeRegex(query)}`;
+  return sql<number>`CASE
+    WHEN ${anyColumn(columns, (column) => ilike(column, text))} THEN 1
+    WHEN ${anyColumn(columns, (column) => ilike(column, `${text}%`))} THEN 0.9
+    WHEN ${anyColumn(columns, (column) => sql`${column} ~* ${wordStart}`)} THEN 0.8
+    ELSE 0.7
+  END::float8`;
+}
+
+/**
+ * Titles that look like the query. word_similarity() > n would say the same,
+ * but only the operator can use a trigram index.
+ */
+function looksLike(columns: AnyColumn[], query: string): SQL {
+  return anyColumn(columns, (column) => sql`${query} <% ${column}`);
+}
+
+/** Below any literal match. The whole title decides between equal parts. */
+function similarityRank(column: AnyColumn, query: string): SQL<number> {
+  return sql<number>`(0.5 * word_similarity(${query}, ${column}) + 0.1 * similarity(${query}, ${column}))::float8`;
+}
+
+type Executor = Pick<typeof db, "select">;
+
+/**
+ * Run a query that uses looksLike(). The operator's threshold is a setting, so
+ * it's set for this transaction only: the connection goes back to the pool.
+ */
+async function withFuzzyThreshold<T>(
+  run: (executor: Executor) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(FUZZY_THRESHOLD)}, true)`,
+    );
+    return run(tx);
+  });
+}
+
+/**
+ * Search items (movies, series, episodes, etc.) by title and original title.
+ * Only when that finds too few, also by similar titles, words in any order,
+ * the name of the series and the overview, all ranked below it.
+ */
+async function searchItems({
+  serverId,
+  query,
+  limit,
+  viewerUserId,
+  types,
+}: {
+  serverId: number;
+  query: string;
+  limit: number;
+  viewerUserId?: string;
+  types?: string[];
+}): Promise<SearchResult[]> {
   const { itemLibraryExclusion } = await getStatisticsExclusions(
     serverId,
     viewerUserId,
   );
+  const titles = [items.name, items.originalTitle];
 
-  // Build library filter as raw SQL for use in the template literal query
-  const libraryFilter: SQL = itemLibraryExclusion
-    ? sql`AND ${itemLibraryExclusion}`
-    : sql``;
-
-  // Use a CTE to set similarity threshold, then search with multiple strategies:
-  // 1. Full-text search (uses GiST index on search_vector)
-  // 2. ILIKE pattern match (uses GIN trigram index)
-  // 3. word_similarity for fuzzy matching with typos (threshold 0.4)
-  const results = await db.execute<{
-    id: string;
-    name: string;
-    type: string;
-    series_name: string | null;
-    season_name: string | null;
-    index_number: number | null;
-    parent_index_number: number | null;
-    production_year: number | null;
-    primary_image_tag: string | null;
-    series_primary_image_tag: string | null;
-    series_id: string | null;
-    library_name: string | null;
-    rank: number;
-  }>(sql`
-    SELECT
-      ${items.id} as id,
-      ${items.name} as name,
-      ${items.type} as type,
-      ${items.seriesName} as series_name,
-      ${items.seasonName} as season_name,
-      ${items.indexNumber} as index_number,
-      ${items.parentIndexNumber} as parent_index_number,
-      ${items.productionYear} as production_year,
-      ${items.primaryImageTag} as primary_image_tag,
-      ${items.seriesPrimaryImageTag} as series_primary_image_tag,
-      ${items.seriesId} as series_id,
-      ${libraries.name} as library_name,
-      GREATEST(
-        CASE
-          WHEN search_vector IS NOT NULL
-          THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${searchQuery}))
-          ELSE 0
-        END,
-        word_similarity(${query}, ${items.name}),
-        COALESCE(word_similarity(${query}, ${items.seriesName}), 0) * 0.6
+  const find = ({
+    executor,
+    condition,
+    rank,
+    foundIds,
+  }: {
+    executor: Executor;
+    condition: SQL;
+    rank: SQL<number>;
+    foundIds: string[];
+  }) =>
+    executor
+      .select({
+        id: items.id,
+        name: items.name,
+        type: items.type,
+        series_name: items.seriesName,
+        season_name: items.seasonName,
+        index_number: items.indexNumber,
+        parent_index_number: items.parentIndexNumber,
+        production_year: items.productionYear,
+        primary_image_tag: items.primaryImageTag,
+        series_primary_image_tag: items.seriesPrimaryImageTag,
+        series_id: items.seriesId,
+        library_name: libraries.name,
+        rank: rank.as("rank"),
+      })
+      .from(items)
+      .leftJoin(
+        libraries,
+        and(
+          eq(items.libraryId, libraries.id),
+          eq(items.serverId, libraries.serverId),
+        ),
       )
-      * CASE ${items.type}
-          WHEN 'Movie' THEN 1.2
-          WHEN 'Series' THEN 1.2
-          ELSE 1.0
-        END
-      as rank
-    FROM ${items}
-    LEFT JOIN ${libraries} ON ${items.libraryId} = ${libraries.id} AND ${items.serverId} = ${libraries.serverId}
-    WHERE ${items.serverId} = ${serverId}
-      AND ${items.deletedAt} IS NULL
-      ${libraryFilter}
-      AND (
-        search_vector @@ plainto_tsquery('english', ${searchQuery})
-        OR ${items.name} ILIKE ${`%${query}%`}
-        OR ${items.seriesName} ILIKE ${`%${query}%`}
-        OR word_similarity(${query}, ${items.name}) > 0.3
-        OR word_similarity(${query}, ${items.seriesName}) > 0.3
+      .where(
+        and(
+          eq(items.serverId, serverId),
+          isNull(items.deletedAt),
+          itemLibraryExclusion,
+          types ? inArray(items.type, types) : undefined,
+          foundIds.length > 0 ? notInArray(items.id, foundIds) : undefined,
+          condition,
+        ),
       )
-    ORDER BY rank DESC, ${items.communityRating} DESC NULLS LAST
-    LIMIT ${limit}
-  `);
+      .orderBy(
+        desc(sql`rank`),
+        desc(sql`${items.type} IN ('Movie', 'Series')`),
+        sql`${items.communityRating} DESC NULLS LAST`,
+        items.name,
+        items.id,
+      )
+      .limit(limit - foundIds.length);
 
-  return [...results].map((item) => {
+  const results: Awaited<ReturnType<typeof find>> = [];
+  for (const condition of literalConditions(titles, query)) {
+    if (results.length >= limit) break;
+    results.push(
+      ...(await find({
+        executor: db,
+        condition,
+        rank: literalRank(titles, query),
+        foundIds: results.map((item) => item.id),
+      })),
+    );
+  }
+
+  const letters = [...query].length;
+  if (results.length < limit && letters > 2) {
+    const inSeriesName = containsText([items.seriesName], query);
+    // Three letters look like too much else
+    const similar =
+      letters > 3
+        ? looksLike([...titles, items.seriesName], query)
+        : sql`false`;
+    const words = sql`plainto_tsquery('english', ${query})`;
+    // Weight A holds the titles, B the overview and genres
+    const isTitleMatch = sql`(${inSeriesName} OR ${similar} OR ts_filter(${items.searchVector}, '{a}') @@ ${words})`;
+    const rank = sql<number>`CASE WHEN ${isTitleMatch}
+      THEN GREATEST(
+        ${similarityRank(items.name, query)},
+        ${similarityRank(items.originalTitle, query)},
+        0.4 * word_similarity(${query}, ${items.seriesName}),
+        0.1
+      )
+      ELSE 0.05
+    END::float8`;
+    results.push(
+      ...(await withFuzzyThreshold((executor) =>
+        find({
+          executor,
+          condition: sql`(${inSeriesName} OR ${similar} OR ${items.searchVector} @@ ${words})`,
+          rank,
+          foundIds: results.map((item) => item.id),
+        }),
+      )),
+    );
+  }
+
+  return results.map((item) => {
     let subtitle = "";
     if (item.type === "Episode" && item.series_name) {
       subtitle = item.series_name;
@@ -190,9 +356,7 @@ async function searchUsers(
   limit: number = 5,
   viewerUserId?: string,
 ): Promise<SearchResult[]> {
-  const searchQuery = buildTsQuery(query);
-  if (!searchQuery) return [];
-
+  const pattern = `%${escapeLike(query)}%`;
   const results = await db
     .select({
       id: users.id,
@@ -200,7 +364,7 @@ async function searchUsers(
       isAdministrator: users.isAdministrator,
       rank: sql<number>`CASE
         WHEN search_vector IS NOT NULL
-        THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${searchQuery}))
+        THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${query}))
         ELSE 0
       END`.as("rank"),
     })
@@ -210,8 +374,8 @@ async function searchUsers(
         eq(users.serverId, serverId),
         viewerUserId ? eq(users.id, viewerUserId) : undefined,
         or(
-          sql`search_vector @@ plainto_tsquery('english', ${searchQuery})`,
-          ilike(users.name, `%${query}%`),
+          sql`search_vector @@ plainto_tsquery('english', ${query})`,
+          ilike(users.name, pattern),
         ),
       ),
     )
@@ -237,9 +401,7 @@ async function searchWatchlists(
   userId: string,
   limit: number = 5,
 ): Promise<SearchResult[]> {
-  const searchQuery = buildTsQuery(query);
-  if (!searchQuery) return [];
-
+  const pattern = `%${escapeLike(query)}%`;
   const results = await db
     .select({
       id: watchlists.id,
@@ -249,7 +411,7 @@ async function searchWatchlists(
       ownerId: watchlists.userId,
       rank: sql<number>`CASE
         WHEN search_vector IS NOT NULL
-        THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${searchQuery}))
+        THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${query}))
         ELSE 0
       END`.as("rank"),
     })
@@ -259,8 +421,8 @@ async function searchWatchlists(
         eq(watchlists.serverId, serverId),
         or(eq(watchlists.userId, userId), eq(watchlists.isPublic, true)),
         or(
-          sql`search_vector @@ plainto_tsquery('english', ${searchQuery})`,
-          ilike(watchlists.name, `%${query}%`),
+          sql`search_vector @@ plainto_tsquery('english', ${query})`,
+          ilike(watchlists.name, pattern),
         ),
       ),
     )
@@ -286,9 +448,7 @@ async function searchActivities(
   query: string,
   limit: number = 5,
 ): Promise<SearchResult[]> {
-  const searchQuery = buildTsQuery(query);
-  if (!searchQuery) return [];
-
+  const pattern = `%${escapeLike(query)}%`;
   const results = await db
     .select({
       id: activities.id,
@@ -299,7 +459,7 @@ async function searchActivities(
       severity: activities.severity,
       rank: sql<number>`CASE
         WHEN search_vector IS NOT NULL
-        THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${searchQuery}))
+        THEN ts_rank_cd(search_vector, plainto_tsquery('english', ${query}))
         ELSE 0
       END`.as("rank"),
     })
@@ -308,8 +468,8 @@ async function searchActivities(
       and(
         eq(activities.serverId, serverId),
         or(
-          sql`search_vector @@ plainto_tsquery('english', ${searchQuery})`,
-          ilike(activities.name, `%${query}%`),
+          sql`search_vector @@ plainto_tsquery('english', ${query})`,
+          ilike(activities.name, pattern),
         ),
       ),
     )
@@ -331,6 +491,19 @@ async function searchActivities(
   }));
 }
 
+/** The History page is for admins, so anyone else goes to the title. */
+function sessionHref(
+  session: { itemId: string | null; itemName: string | null },
+  viewerUserId?: string,
+): string {
+  if (!viewerUserId) {
+    return `/history?search=${encodeURIComponent(session.itemName ?? "")}`;
+  }
+  return session.itemId
+    ? `/library/${session.itemId}`
+    : `/users/${viewerUserId}`;
+}
+
 /**
  * Search sessions/history (uses ILIKE since sessions don't have search_vector)
  */
@@ -340,6 +513,12 @@ async function searchSessions(
   limit: number = 5,
   viewerUserId?: string,
 ): Promise<SearchResult[]> {
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
+
+  const pattern = `%${escapeLike(query)}%`;
   const results = await db
     .select({
       id: sessions.id,
@@ -352,16 +531,22 @@ async function searchSessions(
       itemId: sessions.itemId,
     })
     .from(sessions)
+    .leftJoin(
+      items,
+      and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
+    )
     .where(
       and(
         eq(sessions.serverId, serverId),
         viewerUserId ? eq(sessions.userId, viewerUserId) : undefined,
+        userExclusion,
+        itemLibraryExclusion,
         or(
-          ilike(sessions.itemName, `%${query}%`),
-          ilike(sessions.seriesName, `%${query}%`),
-          ilike(sessions.userName, `%${query}%`),
-          ilike(sessions.deviceName, `%${query}%`),
-          ilike(sessions.clientName, `%${query}%`),
+          ilike(sessions.itemName, pattern),
+          ilike(sessions.seriesName, pattern),
+          ilike(sessions.userName, pattern),
+          ilike(sessions.deviceName, pattern),
+          ilike(sessions.clientName, pattern),
         ),
       ),
     )
@@ -373,7 +558,7 @@ async function searchSessions(
     type: "session" as const,
     title: session.itemName ?? "Unknown",
     subtitle: `${session.userName} - ${session.clientName ?? session.deviceName ?? "Unknown device"}`,
-    href: `/history?search=${encodeURIComponent(session.itemName ?? "")}`,
+    href: sessionHref(session, viewerUserId),
     metadata: {
       date: session.startTime?.toISOString() ?? "",
     },
@@ -381,75 +566,140 @@ async function searchSessions(
 }
 
 /**
- * Search people (actors, directors, etc.) using the normalized people table
- * Uses GIN trigram indexes and full-text search for fast fuzzy matching
- * Note: type is now stored per item-person relationship, so we get the most common type
+ * Search people (actors, directors, etc.), and only when too few names hold
+ * the text, by similar names. That also finds "cranston bryan".
+ * The type is stored per item, so a person has the one they have most often.
  */
-async function searchActors(
-  serverId: number,
-  query: string,
-  limit: number = 5,
-): Promise<SearchResult[]> {
-  if (!query.trim()) return [];
+async function searchActors({
+  serverId,
+  query,
+  limit,
+  viewerUserId,
+  personType,
+}: {
+  serverId: number;
+  query: string;
+  limit: number;
+  viewerUserId?: string;
+  personType?: string;
+}): Promise<SearchResult[]> {
+  const names = [people.name];
 
-  const searchQuery = buildTsQuery(query);
+  // Someone who is only in titles the viewer can't see has no page to open
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
+  const inVisibleTitle = itemLibraryExclusion
+    ? sql`EXISTS (
+        SELECT 1
+        FROM item_people visible
+        JOIN ${items} ON ${items.serverId} = visible.server_id AND ${items.id} = visible.item_id
+        WHERE visible.person_id = ${people.id}
+          AND visible.server_id = ${people.serverId}
+          AND ${items.deletedAt} IS NULL
+          AND ${itemLibraryExclusion}
+      )`
+    : undefined;
 
-  // Query the normalized people table with proper indexes
-  // Uses GIN trigram index for ILIKE and word_similarity
-  // Uses GIN index on search_vector for full-text search
-  // Joins with item_people to get the most common type for each person
-  const results = await db.execute<{
-    id: string;
-    name: string;
-    primary_type: string;
-    primary_image_tag: string | null;
-    similarity_score: number;
-  }>(sql`
-    SELECT
-      p.id as id,
-      p.name as name,
-      COALESCE(
-        (
-          SELECT ip.type
-          FROM item_people ip
-          WHERE ip.person_id = p.id AND ip.server_id = p.server_id
-          GROUP BY ip.type
-          ORDER BY COUNT(*) DESC
-          LIMIT 1
+  const find = ({
+    executor,
+    condition,
+    rank,
+    foundIds,
+  }: {
+    executor: Executor;
+    condition: SQL;
+    rank: SQL<number>;
+    foundIds: string[];
+  }) => {
+    // Sorted before the types are looked up, so with a type filter that stops
+    // at the limit instead of going through everyone who matches. OFFSET 0
+    // keeps the planner from merging the two.
+    const matches = executor
+      .select({
+        id: people.id,
+        serverId: people.serverId,
+        name: people.name,
+        primaryImageTag: people.primaryImageTag,
+        rank: rank.as("rank"),
+      })
+      .from(people)
+      .where(
+        and(
+          eq(people.serverId, serverId),
+          foundIds.length > 0 ? notInArray(people.id, foundIds) : undefined,
+          condition,
+          inVisibleTitle,
         ),
-        'Unknown'
-      ) as primary_type,
-      p.primary_image_tag as primary_image_tag,
-      GREATEST(
-        word_similarity(${query}, p.name),
-        CASE WHEN p.name ILIKE ${`%${query}%`} THEN 1.0 ELSE 0 END,
-        CASE
-          WHEN p.search_vector IS NOT NULL
-          THEN ts_rank_cd(p.search_vector, plainto_tsquery('english', ${searchQuery}))
-          ELSE 0
-        END
-      ) as similarity_score
-    FROM people p
-    WHERE p.server_id = ${serverId}
-      AND (
-        p.name ILIKE ${`%${query}%`}
-        OR word_similarity(${query}, p.name) > 0.3
-        OR p.search_vector @@ plainto_tsquery('english', ${searchQuery})
       )
-    ORDER BY similarity_score DESC
-    LIMIT ${limit}
-  `);
+      .orderBy(desc(sql`rank`), people.name, people.id)
+      .offset(0)
+      .as("matches");
+    const primaryType = executor
+      .select({ type: itemPeople.type })
+      .from(itemPeople)
+      .where(
+        and(
+          eq(itemPeople.personId, matches.id),
+          eq(itemPeople.serverId, matches.serverId),
+        ),
+      )
+      .groupBy(itemPeople.type)
+      .orderBy(desc(count()), itemPeople.type)
+      .limit(1)
+      .as("primary_type");
+    return executor
+      .select({
+        id: matches.id,
+        name: matches.name,
+        primaryType: primaryType.type,
+        primaryImageTag: matches.primaryImageTag,
+        rank: matches.rank,
+      })
+      .from(matches)
+      .leftJoinLateral(primaryType, sql`true`)
+      .where(personType ? eq(primaryType.type, personType) : undefined)
+      .orderBy(desc(matches.rank), matches.name, matches.id)
+      .limit(limit - foundIds.length);
+  };
 
-  return [...results].map((person) => ({
+  const results: Awaited<ReturnType<typeof find>> = [];
+  for (const condition of literalConditions(names, query)) {
+    if (results.length >= limit) break;
+    results.push(
+      ...(await find({
+        executor: db,
+        condition,
+        rank: literalRank(names, query),
+        foundIds: results.map((person) => person.id),
+      })),
+    );
+  }
+
+  if (results.length < limit && [...query].length > 3) {
+    results.push(
+      ...(await withFuzzyThreshold((executor) =>
+        find({
+          executor,
+          condition: looksLike(names, query),
+          rank: similarityRank(people.name, query),
+          foundIds: results.map((person) => person.id),
+        }),
+      )),
+    );
+  }
+
+  return results.map((person) => ({
     id: person.id,
     type: "actor" as const,
-    subtype: person.primary_type,
+    subtype: person.primaryType ?? "Unknown",
     title: person.name,
-    subtitle: person.primary_type,
+    subtitle: person.primaryType ?? "Unknown",
     imageId: person.id,
-    imageTag: person.primary_image_tag ?? undefined,
+    imageTag: person.primaryImageTag ?? undefined,
     href: `/actors/${encodeURIComponent(person.id)}`,
-    rank: person.similarity_score,
+    rank: person.rank,
   }));
 }
 
@@ -459,7 +709,7 @@ async function searchActors(
  */
 export async function globalSearch(
   serverId: number,
-  query: string,
+  rawQuery: string,
   userId: string,
   options: {
     itemLimit?: number;
@@ -468,6 +718,7 @@ export async function globalSearch(
     activityLimit?: number;
     sessionLimit?: number;
     actorLimit?: number;
+    type?: SearchFilterType;
   } = {},
   viewerUserId?: string,
 ): Promise<SearchResults> {
@@ -478,9 +729,16 @@ export async function globalSearch(
     activityLimit = 5,
     sessionLimit = 5,
     actorLimit = 5,
+    type = "all",
   } = options;
 
-  if (!query.trim()) {
+  // Postgres has no text with a NUL in it
+  const query = [...rawQuery.replaceAll("\0", "").trim().replace(/\s+/g, " ")]
+    .slice(0, MAX_QUERY_LENGTH)
+    .join("")
+    .trim();
+
+  if (!query) {
     return {
       items: [],
       users: [],
@@ -492,6 +750,9 @@ export async function globalSearch(
     };
   }
 
+  const wants = (...types: SearchFilterType[]) =>
+    type === "all" || types.includes(type);
+
   // Execute all searches in parallel
   const [
     itemResults,
@@ -501,13 +762,35 @@ export async function globalSearch(
     sessionResults,
     actorResults,
   ] = await Promise.all([
-    searchItems(serverId, query, itemLimit, viewerUserId),
-    searchUsers(serverId, query, userLimit, viewerUserId),
-    searchWatchlists(serverId, query, userId, watchlistLimit),
+    wants("media", "movies", "series", "episodes", "audio")
+      ? searchItems({
+          serverId,
+          query,
+          limit: itemLimit,
+          viewerUserId,
+          types: ITEM_TYPES[type],
+        })
+      : [],
+    wants("users") ? searchUsers(serverId, query, userLimit, viewerUserId) : [],
+    wants("watchlists")
+      ? searchWatchlists(serverId, query, userId, watchlistLimit)
+      : [],
     // The activity log holds everyone's sign-ins and IP addresses.
-    viewerUserId ? [] : searchActivities(serverId, query, activityLimit),
-    searchSessions(serverId, query, sessionLimit, viewerUserId),
-    searchActors(serverId, query, actorLimit),
+    wants("activities") && !viewerUserId
+      ? searchActivities(serverId, query, activityLimit)
+      : [],
+    wants("sessions")
+      ? searchSessions(serverId, query, sessionLimit, viewerUserId)
+      : [],
+    wants("people", "actors", "directors", "writers")
+      ? searchActors({
+          serverId,
+          query,
+          limit: actorLimit,
+          viewerUserId,
+          personType: PERSON_TYPES[type],
+        })
+      : [],
   ]);
 
   const total =

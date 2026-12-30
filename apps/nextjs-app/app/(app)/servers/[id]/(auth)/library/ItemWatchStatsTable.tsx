@@ -23,7 +23,6 @@ import { ArrowUpDown, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
-import { useDebounce } from "use-debounce";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -41,6 +40,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useQueryParams } from "@/hooks/useQueryParams";
+import { useUrlSearch } from "@/hooks/useUrlSearch";
 import { autoFilterFns } from "@/lib/table-features";
 import type {
   ItemWatchStats,
@@ -78,6 +78,7 @@ export function ItemWatchStatsTable({
   libraries,
 }: ItemWatchStatsTableProps) {
   const searchParams = useSearchParams();
+  const { updateQueryParams } = useQueryParams();
 
   // Get current values from URL query params
   const currentPage = Number(searchParams.get("page") || "1");
@@ -85,27 +86,16 @@ export function ItemWatchStatsTable({
   const currentSortBy = searchParams.get("sort_by") || "";
   const currentSortOrder = searchParams.get("sort_order") || "";
 
-  // Local state for search input before debouncing
-  const [searchInput, setSearchInput] = React.useState<string>(currentSearch);
-  const [debouncedSearch] = useDebounce(searchInput, 500);
-
-  // Update URL when debounced search changes
-  React.useEffect(() => {
-    if (debouncedSearch !== currentSearch) {
-      updateQueryParams({
-        search: debouncedSearch || null,
-        page: "1", // Reset to first page on search change
-      });
-    }
-  }, [debouncedSearch]);
+  const [searchInput, setSearchInput] = useUrlSearch({
+    currentSearch,
+    updateQueryParams,
+  });
 
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
     [],
   );
   const [columnVisibility, setColumnVisibility] =
     React.useState<ColumnVisibilityState>({});
-
-  const { updateQueryParams } = useQueryParams();
 
   // Create sorting state based on URL parameters
   const sorting: SortingState = currentSortBy

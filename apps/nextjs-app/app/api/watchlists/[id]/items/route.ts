@@ -37,6 +37,7 @@ export async function GET(
   const watchlist = await getWatchlistWithItems({
     watchlistId,
     userId: session.id,
+    viewerUserId: session.isAdmin ? undefined : session.id,
     typeFilter,
     sortOrder,
   });

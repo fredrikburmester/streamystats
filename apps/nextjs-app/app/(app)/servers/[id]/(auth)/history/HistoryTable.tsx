@@ -22,7 +22,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { useEffect } from "react";
-import { useDebounce } from "use-debounce";
 import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { FormattedDate } from "@/components/FormattedDate";
 import JellyfinAvatar from "@/components/JellyfinAvatar";
@@ -46,6 +45,7 @@ import {
 } from "@/components/ui/table";
 import { usePersistantState } from "@/hooks/usePersistantState";
 import { useQueryParams } from "@/hooks/useQueryParams";
+import { useUrlSearch } from "@/hooks/useUrlSearch";
 import type { HistoryItem, HistoryResponse } from "@/lib/db/history";
 import { autoFilterFns, autoSortFns } from "@/lib/table-features";
 import type { ServerPublic } from "@/lib/types";
@@ -95,19 +95,10 @@ export function HistoryTable({
   const currentSortBy = searchParams.get("sort_by") || "";
   const currentSortOrder = searchParams.get("sort_order") || "";
 
-  // Local state for search input before debouncing
-  const [searchInput, setSearchInput] = React.useState<string>(currentSearch);
-  const [debouncedSearch] = useDebounce(searchInput, 500);
-
-  // Update URL when debounced search changes
-  useEffect(() => {
-    if (debouncedSearch !== currentSearch) {
-      updateQueryParams({
-        search: debouncedSearch || null,
-        page: "1", // Reset to first page on search change
-      });
-    }
-  }, [debouncedSearch, currentSearch, updateQueryParams]);
+  const [searchInput, setSearchInput] = useUrlSearch({
+    currentSearch,
+    updateQueryParams,
+  });
 
   // Create sorting state based on URL parameters
   const sorting: SortingState = currentSortBy

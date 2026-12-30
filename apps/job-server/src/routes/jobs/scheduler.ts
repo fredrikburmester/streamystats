@@ -156,6 +156,16 @@ app.post("/scheduler/trigger-library-sync", async (c) => {
   }
 });
 
+app.post("/scheduler/remove-orphaned-schedules", async (c) => {
+  try {
+    const removedCount = await activityScheduler.removeOrphanedSchedules();
+    return c.json({ success: true, removedCount });
+  } catch (error) {
+    console.error("Error removing orphaned schedules:", error);
+    return c.json({ error: "Failed to remove orphaned schedules" }, 500);
+  }
+});
+
 app.post("/scheduler/config", async (c) => {
   try {
     const body = await c.req.json();

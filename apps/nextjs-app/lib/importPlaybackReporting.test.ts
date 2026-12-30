@@ -1,86 +1,73 @@
 import { describe, expect, test } from "bun:test";
 import {
+  findLastPlay,
   isValidHex32,
   normalizePosition,
-  parseDotNetTimestamp,
   parseEpisodeInfo,
   parsePlayMethod,
+  parseTimestamp,
   parseTsvLine,
 } from "./playbackReportingParsers";
 
 // =============================================================================
-// parseDotNetTimestamp Tests
+// parseTimestamp Tests
 // =============================================================================
 
-describe("parseDotNetTimestamp", () => {
-  test("parses timestamp with 7 fractional digits", () => {
-    const result = parseDotNetTimestamp("2024-12-10 16:08:30.6262924");
-    expect(result).toBeDefined();
-    const date = new Date(result!);
-    expect(date.getFullYear()).toBe(2024);
-    expect(date.getMonth()).toBe(11); // 0-indexed
-    expect(date.getDate()).toBe(10);
-    expect(date.getHours()).toBe(16);
-    expect(date.getMinutes()).toBe(8);
-    expect(date.getSeconds()).toBe(30);
-    expect(date.getMilliseconds()).toBe(626);
+describe("parseTimestamp", () => {
+  const parse = (raw: string, timeZone = "Europe/Stockholm") => {
+    const ms = parseTimestamp({ raw, timeZone });
+    return ms === undefined ? undefined : new Date(ms).toISOString();
+  };
+
+  test("reads the time in the given zone, in summer and winter", () => {
+    expect(parse("2024-07-10 16:08:30")).toBe("2024-07-10T14:08:30.000Z");
+    expect(parse("2024-12-10 16:08:30")).toBe("2024-12-10T15:08:30.000Z");
+    expect(parse("2024-12-10 16:08:30", "Etc/UTC")).toBe(
+      "2024-12-10T16:08:30.000Z",
+    );
+    expect(parse("2024-12-31 22:00:00", "America/New_York")).toBe(
+      "2025-01-01T03:00:00.000Z",
+    );
   });
 
-  test("parses timestamp with 6 fractional digits", () => {
-    const result = parseDotNetTimestamp("2025-01-07 13:21:03.835454");
-    expect(result).toBeDefined();
-    const date = new Date(result!);
-    expect(date.getFullYear()).toBe(2025);
-    expect(date.getMonth()).toBe(0);
-    expect(date.getDate()).toBe(7);
-    expect(date.getMilliseconds()).toBe(835);
+  test("changes offset with daylight saving time", () => {
+    expect(parse("2024-03-31 01:59:59")).toBe("2024-03-31T00:59:59.000Z");
+    expect(parse("2024-03-31 03:00:00")).toBe("2024-03-31T01:00:00.000Z");
+    expect(parse("2024-10-27 01:59:59")).toBe("2024-10-26T23:59:59.000Z");
+    expect(parse("2024-10-27 03:00:00")).toBe("2024-10-27T02:00:00.000Z");
   });
 
-  test("parses timestamp without fractional part", () => {
-    const result = parseDotNetTimestamp("2024-12-10 16:08:30");
-    expect(result).toBeDefined();
-    const date = new Date(result!);
-    expect(date.getSeconds()).toBe(30);
-    expect(date.getMilliseconds()).toBe(0);
+  test("reads 0 to 7 decimals", () => {
+    expect(parse("2024-12-10 16:08:30.5", "Etc/UTC")).toEndWith("30.500Z");
+    expect(parse("2024-12-10 16:08:30.55", "Etc/UTC")).toEndWith("30.550Z");
+    expect(parse("2024-12-10 16:08:30.835454", "Etc/UTC")).toEndWith("30.835Z");
+    expect(parse("  2024-12-10 16:08:30.6262924 ", "Etc/UTC")).toEndWith(
+      "30.626Z",
+    );
   });
 
-  test("parses timestamp with 1 fractional digit", () => {
-    const result = parseDotNetTimestamp("2024-12-10 16:08:30.5");
-    expect(result).toBeDefined();
-    const date = new Date(result!);
-    expect(date.getMilliseconds()).toBe(500);
+  test("lets an offset in the timestamp win", () => {
+    expect(parse("2024-12-10T16:08:30Z")).toBe("2024-12-10T16:08:30.000Z");
+    expect(parse("2024-12-10T16:08:30-05:00")).toBe("2024-12-10T21:08:30.000Z");
+    expect(parse("2024-12-10T16:08:30")).toBe("2024-12-10T15:08:30.000Z");
   });
 
-  test("parses timestamp with 2 fractional digits", () => {
-    const result = parseDotNetTimestamp("2024-12-10 16:08:30.55");
-    expect(result).toBeDefined();
-    const date = new Date(result!);
-    expect(date.getMilliseconds()).toBe(550);
+  test("returns undefined for what is not a timestamp", () => {
+    for (const raw of ["", "yesterday", "1733843310", "2024-13-40 16:08:30"]) {
+      expect(parse(raw)).toBeUndefined();
+    }
   });
+});
 
-  test("handles leading/trailing whitespace", () => {
-    const result = parseDotNetTimestamp("  2024-12-10 16:08:30.626  ");
-    expect(result).toBeDefined();
-  });
-
-  test("returns undefined for invalid format - missing space", () => {
-    const result = parseDotNetTimestamp("2024-12-10T16:08:30");
-    expect(result).toBeUndefined();
-  });
-
-  test("returns undefined for invalid format - wrong date parts", () => {
-    const result = parseDotNetTimestamp("2024-12 16:08:30");
-    expect(result).toBeUndefined();
-  });
-
-  test("returns undefined for invalid format - wrong time parts", () => {
-    const result = parseDotNetTimestamp("2024-12-10 16:08");
-    expect(result).toBeUndefined();
-  });
-
-  test("returns undefined for empty string", () => {
-    const result = parseDotNetTimestamp("");
-    expect(result).toBeUndefined();
+describe("findLastPlay", () => {
+  test("takes the last whole line", () => {
+    const line = (name: string) =>
+      `2024-12-10 16:08:30\tuser\titem\tMovie\t${name}\tDirectPlay\tWeb\tLaptop\t100`;
+    expect(
+      findLastPlay(`cut off\t100\n${line("One")}\r\n${line("Two")}\r\n`)
+        ?.itemName,
+    ).toBe("Two");
+    expect(findLastPlay('[{"timestamp":"2024-12-10"}]')).toBeNull();
   });
 });
 
@@ -506,17 +493,6 @@ describe("parseTsvLine", () => {
     const line = "2024-12-10\tuser123\titem456";
     const result = parseTsvLine(line);
     expect(result).toBeNull();
-  });
-
-  test("parses timestampMs correctly", () => {
-    const line =
-      "2024-12-10 16:08:30.6262924\tb5d6d30e2ac747a4823255108059cc19\tb7af0e5e546e09a6923d832b857abe2b\tMovie\tTest Movie\tDirectPlay\tClient\tDevice\t100";
-    const result = parseTsvLine(line);
-
-    expect(result).not.toBeNull();
-    expect(result!.timestampMs).toBeDefined();
-    const date = new Date(result!.timestampMs!);
-    expect(date.getFullYear()).toBe(2024);
   });
 
   test("handles device name with parentheses", () => {

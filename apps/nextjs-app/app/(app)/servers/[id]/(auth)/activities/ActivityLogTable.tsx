@@ -21,7 +21,6 @@ import { ArrowUpDown, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
-import { useDebounce } from "use-debounce";
 import { FormattedDate } from "@/components/FormattedDate";
 import JellyfinAvatar from "@/components/JellyfinAvatar";
 import { Button } from "@/components/ui/button";
@@ -42,6 +41,7 @@ import {
 } from "@/components/ui/table";
 import { usePersistantState } from "@/hooks/usePersistantState";
 import { useQueryParams } from "@/hooks/useQueryParams";
+import { useUrlSearch } from "@/hooks/useUrlSearch";
 import { autoFilterFns } from "@/lib/table-features";
 import type { ServerPublic } from "@/lib/types";
 import { ActivityFilters } from "./ActivityFilters";
@@ -91,9 +91,10 @@ export function ActivityLogTable({
   const currentSortOrder = searchParams.get("sort_order") || "";
   const currentSearch = searchParams.get("search") || "";
 
-  // Local state for search input before debouncing
-  const [searchInput, setSearchInput] = React.useState<string>(currentSearch);
-  const [debouncedSearch] = useDebounce(searchInput, 500);
+  const [searchInput, setSearchInput] = useUrlSearch({
+    currentSearch,
+    updateQueryParams,
+  });
 
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
     [],
@@ -103,16 +104,6 @@ export function ActivityLogTable({
       `activities-column-visibility-${server.id}`,
       {},
     );
-
-  // Update URL when debounced search changes
-  React.useEffect(() => {
-    if (debouncedSearch !== currentSearch) {
-      updateQueryParams({
-        search: debouncedSearch || null,
-        page: "1", // Reset to first page on search change
-      });
-    }
-  }, [debouncedSearch]);
 
   // Create sorting state based on URL parameters
   const sorting: SortingState = currentSortBy

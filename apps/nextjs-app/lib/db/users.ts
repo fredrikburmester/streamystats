@@ -72,6 +72,41 @@ export const getUsers = async ({
   });
 };
 
+export interface SignedInJellyfinUser {
+  Id: string;
+  Name: string;
+  Policy: {
+    IsAdministrator: boolean;
+    EnableAllFolders?: boolean;
+    EnabledFolders?: string[];
+  };
+}
+
+/**
+ * Store someone who signs in before the user sync has seen them. Without it a
+ * new user has no known libraries, so every list would be empty, and some
+ * cached that way for an hour. The sync fills in the rest and keeps it current.
+ */
+export const addUserOnSignIn = async ({
+  serverId,
+  user,
+}: {
+  serverId: number;
+  user: SignedInJellyfinUser;
+}): Promise<void> => {
+  await db
+    .insert(users)
+    .values({
+      id: user.Id,
+      name: user.Name,
+      serverId,
+      isAdministrator: user.Policy.IsAdministrator,
+      enableAllFolders: user.Policy.EnableAllFolders ?? false,
+      enabledFolders: user.Policy.EnabledFolders ?? [],
+    })
+    .onConflictDoNothing();
+};
+
 export interface WatchTimePerWeekDay {
   day: string;
   watchTime: number;
@@ -364,8 +399,10 @@ interface UserWithWatchTime {
 }
 
 export const getTotalWatchTimeForUsers = async ({
+  serverId,
   userIds,
 }: {
+  serverId: string | number;
   userIds: string[] | number[];
 }): Promise<UserWithWatchTime> => {
   if (userIds.length === 0) {
@@ -373,6 +410,9 @@ export const getTotalWatchTimeForUsers = async ({
   }
 
   const stringUserIds = userIds.map((id) => String(id));
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    Number(serverId),
+  );
 
   const results = await db
     .select({
@@ -380,7 +420,18 @@ export const getTotalWatchTimeForUsers = async ({
       totalWatchTime: sum(sessions.playDuration),
     })
     .from(sessions)
-    .where(inArray(sessions.userId, stringUserIds))
+    .leftJoin(
+      items,
+      and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
+    )
+    .where(
+      and(
+        eq(sessions.serverId, Number(serverId)),
+        inArray(sessions.userId, stringUserIds),
+        userExclusion,
+        itemLibraryExclusion,
+      ),
+    )
     .groupBy(sessions.userId);
 
   const watchTimeMap: UserWithWatchTime = {};
@@ -503,7 +554,8 @@ export const isUserAdmin = async (
  */
 export const getViewerUserId = async (): Promise<string | undefined> => {
   const session = await getSession();
-  if (!session) return undefined;
+  // Undefined would mean unrestricted, so nobody is a user without libraries.
+  if (!session) return "";
   return session.isAdmin ? undefined : session.id;
 };
 
@@ -852,10 +904,17 @@ export interface GenreStat {
 export const getUserGenreStats = async ({
   userId,
   serverId,
+  viewerUserId,
 }: {
   userId: string;
   serverId: string | number;
+  viewerUserId?: string;
 }): Promise<GenreStat[]> => {
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    Number(serverId),
+    viewerUserId,
+  );
+
   const sessionItems = await db
     .select({
       playDuration: sessions.playDuration,
@@ -871,6 +930,7 @@ export const getUserGenreStats = async ({
         eq(sessions.userId, userId),
         eq(sessions.serverId, Number(serverId)),
         inArray(items.type, ["Movie", "Episode", "Series"]),
+        itemLibraryExclusion,
       ),
     );
 

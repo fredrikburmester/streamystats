@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, itemLibraries, items } from "@streamystats/database";
 
 const BATCH_SIZE = 1000;
@@ -65,6 +65,29 @@ export async function findUnlistedItemIds({
   return recorded
     .map((row) => row.itemId)
     .filter((itemId) => !listed.has(itemId));
+}
+
+/**
+ * The live items still stored under a library that was removed from Jellyfin.
+ */
+export async function findItemIdsStoredUnder({
+  serverId,
+  libraryId,
+}: {
+  serverId: number;
+  libraryId: string;
+}): Promise<string[]> {
+  const stored = await db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        eq(items.serverId, serverId),
+        eq(items.libraryId, libraryId),
+        isNull(items.deletedAt)
+      )
+    );
+  return stored.map((item) => item.id);
 }
 
 /**

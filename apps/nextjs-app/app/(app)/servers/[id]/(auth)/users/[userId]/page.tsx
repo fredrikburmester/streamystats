@@ -119,8 +119,9 @@ export default async function User({
       deviceName: deviceName || undefined,
       clientName: clientName || undefined,
       playMethod: playMethod || undefined,
+      viewerUserId,
     }),
-    getUserGenreStats({ userId: user.id, serverId: server.id }),
+    getUserGenreStats({ userId: user.id, serverId: server.id, viewerUserId }),
     getMostWatchedItems({ serverId: server.id, userId: user.id, viewerUserId }),
     getAlmostDoneSeries({ serverId: server.id, userId: user.id, viewerUserId }),
     getUserAnomalies(server.id, user.id, { resolved: false, limit: 1 }),
@@ -194,7 +195,11 @@ export default async function User({
         </div>
       )}
       <div className="mt-6 mb-4">
-        <UserSimilarity serverId={server.id} userId={user.id} />
+        <UserSimilarity
+          serverId={server.id}
+          userId={user.id}
+          viewerUserId={viewerUserId}
+        />
       </div>
       {(isCurrentUser || isAdmin) && (
         <div className="mb-4">

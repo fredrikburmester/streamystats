@@ -9,6 +9,7 @@ import {
 } from "@streamystats/database";
 import { JellyfinClient, MinimalJellyfinItem } from "../client";
 import { getIdentityKeys } from "./item-identity";
+import { findRemovedLibraries } from "./libraries";
 import { formatSyncLogLine } from "./sync-log";
 
 export interface CleanupMetrics {
@@ -149,6 +150,11 @@ export async function cleanupDeletedItems(
 
     metrics.databaseOperations++;
 
+    const { removedIds, listedIds } = await findRemovedLibraries({
+      serverId: server.id,
+      client,
+    });
+
     // Phase 1: Build global Jellyfin lookup maps (needed for cross-library matching)
     const jellyfinItemsMap = new Map<string, MinimalJellyfinItem>();
     const providerIdToJellyfinItem = new Map<string, MinimalJellyfinItem>();
@@ -162,6 +168,9 @@ export async function cleanupDeletedItems(
     const failedLibraries: string[] = [];
 
     for (const library of serverLibraries) {
+      if (removedIds.has(library.id)) {
+        continue;
+      }
       try {
         metrics.apiRequests++;
         const libraryItems = await client.getAllItemsMinimal(library.id);
@@ -262,6 +271,17 @@ export async function cleanupDeletedItems(
       }
     }
 
+    // A removed library has no items, but they can have moved to another one.
+    // They're gone only when every other library was looked through.
+    if (
+      failedLibraries.length === 0 &&
+      listedIds.every((id) => successfullyFetchedLibraries.has(id))
+    ) {
+      for (const libraryId of removedIds) {
+        successfullyFetchedLibraries.add(libraryId);
+      }
+    }
+
     metrics.jellyfinItemsCount = jellyfinItemsMap.size;
 
     console.info(
@@ -325,11 +345,14 @@ export async function cleanupDeletedItems(
     // IMPORTANT: Only process libraries that were successfully fetched from Jellyfin
     // If a library fetch failed (timeout, etc.), we must NOT mark its items as deleted
     const allItemsToDelete: string[] = [];
+    const removedLibraryItemIds = new Set<string>();
     const allItemsToMigrate: Array<{
       oldId: string;
       newId: string;
       reason: string;
     }> = [];
+
+    const episodeByNumber = indexWithoutYear(episodeKeyToJellyfinItem);
 
     for (const library of serverLibraries) {
       // Skip libraries that failed to fetch - we cannot safely determine what's deleted
@@ -346,7 +369,7 @@ export async function cleanupDeletedItems(
             totalProcessed: metrics.itemsScanned,
             libraryId: library.id,
             libraryName: library.name,
-            message: "Skipping library - fetch failed earlier",
+            message: "Skipping library - not known what Jellyfin still has",
             phase: "library-skipped",
           })
         );
@@ -362,10 +385,16 @@ export async function cleanupDeletedItems(
         episodeKeyToJellyfinItem,
         seasonKeyToJellyfinItem,
         seriesKeyToJellyfinItem,
+        episodeByNumber,
         metrics
       );
 
       allItemsToDelete.push(...result.itemsToDelete);
+      if (removedIds.has(library.id)) {
+        for (const itemId of result.itemsToDelete) {
+          removedLibraryItemIds.add(itemId);
+        }
+      }
       allItemsToMigrate.push(...result.itemsToMigrate);
       metrics.itemsScanned += result.itemsScanned;
       metrics.databaseItemsCount += result.itemsScanned;
@@ -424,11 +453,15 @@ export async function cleanupDeletedItems(
           .set({ deletedAt: new Date() })
           .where(and(inArray(items.id, batch), eq(items.serverId, server.id)));
 
-        // Delete hidden recommendations for these items
+        // Delete hidden recommendations for these items. A library that was only
+        // disabled comes back with all its items, so its choices are kept.
+        const forgottenItemIds = batch.filter(
+          (itemId) => !removedLibraryItemIds.has(itemId)
+        );
         metrics.databaseOperations++;
         const deletedRecs = await db
           .delete(hiddenRecommendations)
-          .where(and(inArray(hiddenRecommendations.itemId, batch), eq(hiddenRecommendations.serverId, server.id)))
+          .where(and(inArray(hiddenRecommendations.itemId, forgottenItemIds), eq(hiddenRecommendations.serverId, server.id)))
           .returning({ id: hiddenRecommendations.id });
 
         metrics.itemsSoftDeleted += batch.length;
@@ -509,6 +542,24 @@ export async function cleanupDeletedItems(
 }
 
 /**
+ * Index episodes by series, season and episode number alone. Looking through all
+ * of them for each item blocks the server for minutes when a library is removed.
+ */
+function indexWithoutYear(
+  episodeKeyToJellyfinItem: Map<string, MinimalJellyfinItem>
+): Map<string, MinimalJellyfinItem> {
+  const byNumber = new Map<string, MinimalJellyfinItem>();
+  for (const [key, item] of episodeKeyToJellyfinItem) {
+    const keyParts = key.split(":");
+    const keyWithoutYear = `${keyParts[1]}:${keyParts[3]}:${keyParts[4]}`;
+    if (!byNumber.has(keyWithoutYear)) {
+      byNumber.set(keyWithoutYear, item);
+    }
+  }
+  return byNumber;
+}
+
+/**
  * Process database items for a single library.
  * This limits memory usage by only loading one library's DB items at a time.
  */
@@ -521,6 +572,7 @@ async function processLibraryItems(
   episodeKeyToJellyfinItem: Map<string, MinimalJellyfinItem>,
   seasonKeyToJellyfinItem: Map<string, MinimalJellyfinItem>,
   seriesKeyToJellyfinItem: Map<string, MinimalJellyfinItem>,
+  episodeByNumber: Map<string, MinimalJellyfinItem>,
   metrics: CleanupMetrics
 ): Promise<LibraryCleanupResult> {
   // Fetch database items for THIS library only
@@ -559,7 +611,8 @@ async function processLibraryItems(
       providerIdToJellyfinItem,
       episodeKeyToJellyfinItem,
       seasonKeyToJellyfinItem,
-      seriesKeyToJellyfinItem
+      seriesKeyToJellyfinItem,
+      episodeByNumber
     );
 
     if (matchResult.type === "deleted") {
@@ -598,7 +651,8 @@ function matchItem(
   providerIdToJellyfinItem: Map<string, MinimalJellyfinItem>,
   episodeKeyToJellyfinItem: Map<string, MinimalJellyfinItem>,
   seasonKeyToJellyfinItem: Map<string, MinimalJellyfinItem>,
-  seriesKeyToJellyfinItem: Map<string, MinimalJellyfinItem>
+  seriesKeyToJellyfinItem: Map<string, MinimalJellyfinItem>,
+  episodeByNumber: Map<string, MinimalJellyfinItem>
 ): MatchResult {
   // Check if item exists with same ID
   if (jellyfinItemsMap.has(dbItem.id)) {
@@ -643,22 +697,17 @@ function matchItem(
         };
       }
     }
-    // Fallback: search without year by iterating through all episode keys
-    for (const [key, item] of episodeKeyToJellyfinItem) {
-      const keyParts = key.split(":");
-      if (
-        keyParts[1] === dbItem.seriesName.toLowerCase() &&
-        keyParts[3] === String(dbItem.parentIndexNumber) &&
-        keyParts[4] === String(dbItem.indexNumber) &&
-        item.Id !== dbItem.id
-      ) {
-        return {
-          type: "migrated",
-          oldItemId: dbItem.id,
-          newItemId: item.Id,
-          matchReason: `episode:${dbItem.seriesName}:S${dbItem.parentIndexNumber}E${dbItem.indexNumber}`,
-        };
-      }
+    // Fallback: match without year
+    const match = episodeByNumber.get(
+      `${dbItem.seriesName.toLowerCase()}:${dbItem.parentIndexNumber}:${dbItem.indexNumber}`
+    );
+    if (match && match.Id !== dbItem.id) {
+      return {
+        type: "migrated",
+        oldItemId: dbItem.id,
+        newItemId: match.Id,
+        matchReason: `episode:${dbItem.seriesName}:S${dbItem.parentIndexNumber}E${dbItem.indexNumber}`,
+      };
     }
   }
 

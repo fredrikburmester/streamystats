@@ -285,6 +285,7 @@ async function getUserSpecificSeriesRecommendations(
         eq(items.type, "Series"),
         isNotNull(items.embedding),
         inArray(items.id, seriesIds),
+        itemLibraryExclusion,
       ),
     );
 
@@ -523,6 +524,7 @@ export const getSimilarSeriesForItem = async (
   serverId: string | number,
   itemId: string,
   limit = 10,
+  viewerUserId?: string,
 ): Promise<SeriesRecommendationItem[]> => {
   "use cache";
   cacheTag("user-analytics");
@@ -538,6 +540,10 @@ export const getSimilarSeriesForItem = async (
     );
 
     const serverIdNum = Number(serverId);
+    const { itemLibraryExclusion } = await getStatisticsExclusions(
+      serverIdNum,
+      viewerUserId,
+    );
 
     // Get the target series with its embedding
     const targetSeries = await db.query.items.findFirst({
@@ -577,6 +583,7 @@ export const getSimilarSeriesForItem = async (
           isNotNull(items.embedding),
           dimensionFilter,
           sql`${items.id} != ${itemId}`, // Exclude the target series itself
+          itemLibraryExclusion,
         ),
       )
       .orderBy(asc(distance))
