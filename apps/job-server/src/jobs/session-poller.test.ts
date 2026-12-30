@@ -150,6 +150,7 @@ describe("SessionPoller play lifecycle", () => {
             seconds,
             endedAfter: (endTime.getTime() - start) / 1000,
           });
+          return true;
         }
       );
     };
@@ -325,8 +326,7 @@ describe("SessionPoller play lifecycle", () => {
     expect(saved).toEqual([]);
 
     for (let second = 165; second <= 195; second += 5) await poll(second);
-    // 45 s went by unseen, of which 35 s count at most
-    expect(saved).toEqual([{ itemId: "movie", seconds: 155, endedAfter: 165 }]);
+    expect(saved).toEqual([{ itemId: "movie", seconds: 165, endedAfter: 165 }]);
   });
 
   test("gaps up to the grace period count in full when playback went on", async () => {
@@ -392,5 +392,43 @@ describe("SessionPoller play lifecycle", () => {
       seconds: 125,
       endedAfter: 125,
     });
+  });
+
+  test("slow polls lose no fractions of a second", async () => {
+    const { saved, poll } = setup();
+    for (let tick = 0; tick <= 100; tick++) await poll(tick * 5.6, {});
+    for (let second = 565; second <= 600; second += 5) await poll(second);
+    expect(saved).toEqual([{ itemId: "movie", seconds: 565, endedAfter: 565 }]);
+  });
+
+  test("a play that went on during a long downtime stays one play", async () => {
+    const { saved, poll } = setup();
+    for (let second = 0; second <= 60; second += 5) await poll(second, {});
+    for (let second = 660; second <= 720; second += 5) await poll(second, {});
+    for (let second = 725; second <= 755; second += 5) await poll(second);
+    expect(saved).toEqual([{ itemId: "movie", seconds: 725, endedAfter: 725 }]);
+  });
+
+  test("the same item watched again after a long downtime is a new play", async () => {
+    const { saved, poll } = setup();
+    for (let second = 0; second <= 60; second += 5) await poll(second, {});
+    for (let second = 7200; second <= 7260; second += 5) {
+      await poll(second, { position: second - 7100 });
+    }
+    for (let second = 7265; second <= 7295; second += 5) await poll(second);
+    expect(saved).toEqual([
+      { itemId: "movie", seconds: 65, endedAfter: 65 },
+      { itemId: "movie", seconds: 65, endedAfter: 7265 },
+    ]);
+  });
+
+  test("a play still paused after a long downtime stays one play", async () => {
+    const { saved, poll } = setup();
+    for (let second = 0; second <= 60; second += 5) await poll(second, { paused: second === 60 });
+    for (let second = 3600; second <= 3660; second += 5) {
+      await poll(second, { position: 60, paused: second < 3630 });
+    }
+    for (let second = 3665; second <= 3695; second += 5) await poll(second);
+    expect(saved).toEqual([{ itemId: "movie", seconds: 95, endedAfter: 3665 }]);
   });
 });

@@ -72,6 +72,7 @@ export interface TrackedSession {
   seasonId?: string;
   positionTicks: number;
   runtimeTicks: number;
+  /** Seconds, with fractions until the play is saved. */
   playDuration: number;
   startTime: Date;
   lastActivityDate?: Date;
@@ -82,6 +83,9 @@ export interface TrackedSession {
   lastCheckInPositionTicks?: number;
   /** First successful poll that lacked the session, while it is missing. */
   missingSince?: Date;
+  /** Set once the play has ended but could not be saved: when to try again. */
+  retrySaveAt?: Date;
+  failedSaves?: number;
   lastUpdateTime: Date;
   isPaused: boolean;
   playMethod?: string;
