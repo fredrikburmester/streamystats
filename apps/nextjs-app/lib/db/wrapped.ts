@@ -1100,8 +1100,7 @@ export async function getWrappedRewatchStats(
   if (userExclusion) whereConditions.push(userExclusion);
   if (itemLibraryExclusion) whereConditions.push(itemLibraryExclusion);
 
-  // Get items with multiple plays
-  const itemPlayCounts = await db
+  const watchedItems = await db
     .select({
       itemId: sessions.itemId,
       itemName: items.name,
@@ -1109,7 +1108,8 @@ export async function getWrappedRewatchStats(
       primaryImageTag: items.primaryImageTag,
       seriesName: items.seriesName,
       productionYear: items.productionYear,
-      playCount: count(sessions.id),
+      runtimeTicks: items.runtimeTicks,
+      finishedPlays: sql<number>`COUNT(*) FILTER (WHERE ${sessions.completed} OR ${sessions.playDuration} >= 0.9 * NULLIF(${items.runtimeTicks}, 0) / 10000000)`,
       totalWatchTimeSeconds: sum(sessions.playDuration),
     })
     .from(sessions)
@@ -1125,15 +1125,26 @@ export async function getWrappedRewatchStats(
       items.primaryImageTag,
       items.seriesName,
       items.productionYear,
-    )
-    .having(sql`COUNT(${sessions.id}) > 1`)
-    .orderBy(desc(count(sessions.id)));
+      items.runtimeTicks,
+    );
 
-  const topRewatchedItems = itemPlayCounts.slice(0, 5).map((item) => ({
+  const watches = watchedItems.map((item) => ({
+    ...item,
+    watchCount: countWatches({
+      finishedPlays: Number(item.finishedPlays),
+      watchTimeSeconds: Number(item.totalWatchTimeSeconds ?? 0),
+      runtimeSeconds: Number(item.runtimeTicks ?? 0) / 10_000_000,
+    }),
+  }));
+  const rewatchedItems = watches
+    .filter((item) => item.watchCount > 1)
+    .sort((a, b) => b.watchCount - a.watchCount);
+
+  const topRewatchedItems = rewatchedItems.slice(0, 5).map((item) => ({
     itemId: item.itemId ?? "",
     itemName: item.itemName,
     itemType: item.itemType,
-    playCount: item.playCount,
+    playCount: item.watchCount,
     totalWatchTimeSeconds: Number(item.totalWatchTimeSeconds ?? 0),
     primaryImageTag: item.primaryImageTag,
     seriesName: item.seriesName,
@@ -1141,26 +1152,16 @@ export async function getWrappedRewatchStats(
   }));
 
   // Calculate rewatch stats
-  const totalRewatches = itemPlayCounts.reduce(
-    (sum, item) => sum + (item.playCount - 1),
+  const totalRewatches = rewatchedItems.reduce(
+    (sum, item) => sum + (item.watchCount - 1),
     0,
   );
 
-  // Get total plays for percentage
-  const [totalPlaysResult] = await db
-    .select({ total: count(sessions.id) })
-    .from(sessions)
-    .innerJoin(
-      items,
-      and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
-    )
-    .where(and(...whereConditions));
-
-  const totalPlays = totalPlaysResult?.total ?? 0;
+  const totalWatches = watches.reduce((sum, item) => sum + item.watchCount, 0);
   const rewatchPercentage =
-    totalPlays > 0 ? Math.round((totalRewatches / totalPlays) * 100) : 0;
+    totalWatches > 0 ? Math.round((totalRewatches / totalWatches) * 100) : 0;
 
-  const mostRewatched = itemPlayCounts[0];
+  const mostRewatched = rewatchedItems[0];
 
   return {
     mostRewatchedItem: mostRewatched
@@ -1168,7 +1169,7 @@ export async function getWrappedRewatchStats(
           itemId: mostRewatched.itemId ?? "",
           itemName: mostRewatched.itemName,
           itemType: mostRewatched.itemType,
-          rewatchCount: mostRewatched.playCount - 1,
+          rewatchCount: mostRewatched.watchCount - 1,
           primaryImageTag: mostRewatched.primaryImageTag,
           seriesName: mostRewatched.seriesName,
           productionYear: mostRewatched.productionYear,
