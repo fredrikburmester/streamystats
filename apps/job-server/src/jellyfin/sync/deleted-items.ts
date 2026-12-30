@@ -8,6 +8,7 @@ import {
   Server,
 } from "@streamystats/database";
 import { JellyfinClient, MinimalJellyfinItem } from "../client";
+import { getIdentityKeys } from "./item-identity";
 import { formatSyncLogLine } from "./sync-log";
 
 export interface CleanupMetrics {
@@ -171,13 +172,12 @@ export async function cleanupDeletedItems(
         for (const item of libraryItems) {
           jellyfinItemsMap.set(item.Id, item);
 
-          // Index by ProviderIds (IMDB, TMDB, etc.)
-          if (item.ProviderIds) {
-            for (const [provider, id] of Object.entries(item.ProviderIds)) {
-              if (id) {
-                providerIdToJellyfinItem.set(`${provider}:${id}`, item);
-              }
-            }
+          // Index by the provider ids that identify the item (IMDB, TMDB, etc.)
+          for (const key of getIdentityKeys({
+            type: item.Type,
+            providerIds: item.ProviderIds,
+          })) {
+            providerIdToJellyfinItem.set(key, item);
           }
 
           // Index episodes by seriesName + year + season + episode (stable across re-adds)
@@ -608,20 +608,15 @@ function matchItem(
   // Item not found by ID - check if it was re-added with different ID
 
   // 1. Check by ProviderIds first (IMDB, TMDB, etc.) - most reliable
-  const providerIds = dbItem.providerIds as Record<string, string> | null;
-  if (providerIds) {
-    for (const [provider, id] of Object.entries(providerIds)) {
-      if (id) {
-        const match = providerIdToJellyfinItem.get(`${provider}:${id}`);
-        if (match && match.Id !== dbItem.id) {
-          return {
-            type: "migrated",
-            oldItemId: dbItem.id,
-            newItemId: match.Id,
-            matchReason: `${provider}:${id}`,
-          };
-        }
-      }
+  for (const key of getIdentityKeys(dbItem)) {
+    const match = providerIdToJellyfinItem.get(key);
+    if (match && match.Id !== dbItem.id) {
+      return {
+        type: "migrated",
+        oldItemId: dbItem.id,
+        newItemId: match.Id,
+        matchReason: key,
+      };
     }
   }
 
