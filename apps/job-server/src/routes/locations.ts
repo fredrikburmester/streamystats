@@ -14,6 +14,13 @@ import { SECURITY_SYNC_JOB_NAME } from "../jobs/security-sync-job";
 
 const app = new Hono();
 
+// Jellyfin counts activity ids per server, so the id alone also matches another
+// server's activity.
+const isLocationOfActivity = and(
+  eq(activityLocations.serverId, activities.serverId),
+  eq(activityLocations.activityId, activities.id)
+);
+
 /**
  * Get location history for a specific user
  */
@@ -47,7 +54,7 @@ app.get("/servers/:serverId/users/:userId/locations", async (c) => {
         activityDate: activities.date,
       })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .where(
         and(eq(activities.userId, userId), eq(activities.serverId, serverId))
       )
@@ -59,7 +66,7 @@ app.get("/servers/:serverId/users/:userId/locations", async (c) => {
     const totalResult = await db
       .select({ count: count() })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .where(
         and(eq(activities.userId, userId), eq(activities.serverId, serverId))
       );
@@ -104,7 +111,7 @@ app.get("/servers/:serverId/users/:userId/locations/unique", async (c) => {
         lastSeen: sql<string>`MAX(${activities.date})`,
       })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .where(
         and(
           eq(activities.userId, userId),
@@ -429,7 +436,7 @@ app.get("/servers/:serverId/locations", async (c) => {
         lastSeen: sql<string>`MAX(${activities.date})`,
       })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .leftJoin(users, eq(activities.userId, users.id))
       .where(
         and(
@@ -538,7 +545,7 @@ app.get("/servers/:serverId/locations/stats", async (c) => {
     const totalLocatedResult = await db
       .select({ count: count() })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .where(
         and(
           eq(activities.serverId, serverId),
@@ -550,10 +557,7 @@ app.get("/servers/:serverId/locations/stats", async (c) => {
     const pendingResult = await db
       .select({ count: count() })
       .from(activities)
-      .leftJoin(
-        activityLocations,
-        eq(activities.id, activityLocations.activityId)
-      )
+      .leftJoin(activityLocations, isLocationOfActivity)
       .where(
         and(
           eq(activities.serverId, serverId),
@@ -566,7 +570,7 @@ app.get("/servers/:serverId/locations/stats", async (c) => {
     const countriesResult = await db
       .selectDistinct({ country: activityLocations.countryCode })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .where(
         and(
           eq(activities.serverId, serverId),
@@ -578,7 +582,7 @@ app.get("/servers/:serverId/locations/stats", async (c) => {
     const citiesResult = await db
       .selectDistinct({ city: activityLocations.city })
       .from(activityLocations)
-      .innerJoin(activities, eq(activityLocations.activityId, activities.id))
+      .innerJoin(activities, isLocationOfActivity)
       .where(
         and(
           eq(activities.serverId, serverId),

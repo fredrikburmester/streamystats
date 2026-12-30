@@ -327,7 +327,7 @@ export const userMergeAudit = pgTable("user_merge_audit", {
 export const activities = pgTable(
   "activities",
   {
-    id: text("id").primaryKey(), // External activity ID from server
+    id: text("id").notNull(), // External activity ID, counted per server by Jellyfin
     name: text("name").notNull(),
     shortOverview: text("short_overview"),
     type: text("type").notNull(), // ActivityType enum from server
@@ -344,6 +344,7 @@ export const activities = pgTable(
     searchVector: tsvector("search_vector"),
   },
   (table) => [
+    primaryKey({ columns: [table.serverId, table.id] }),
     index("activities_server_id_idx").on(table.serverId),
     index("activities_server_date_idx").on(table.serverId, table.date),
     index("activities_search_vector_idx").using("gin", table.searchVector),
@@ -720,9 +721,8 @@ export const activityLocations = pgTable(
   "activity_locations",
   {
     id: serial("id").primaryKey(),
-    activityId: text("activity_id")
-      .references(() => activities.id, { onDelete: "cascade" })
-      .notNull(),
+    serverId: integer("server_id").notNull(),
+    activityId: text("activity_id").notNull(),
     ipAddress: text("ip_address").notNull(),
 
     // Geolocation data
@@ -740,6 +740,11 @@ export const activityLocations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    foreignKey({
+      name: "activity_locations_activities_server_fk",
+      columns: [table.serverId, table.activityId],
+      foreignColumns: [activities.serverId, activities.id],
+    }).onDelete("cascade"),
     index("activity_locations_activity_id_idx").on(table.activityId),
     index("activity_locations_ip_address_idx").on(table.ipAddress),
   ]
@@ -820,9 +825,7 @@ export const anomalyEvents = pgTable(
     serverId: integer("server_id")
       .references(() => servers.id, { onDelete: "cascade" })
       .notNull(),
-    activityId: text("activity_id").references(() => activities.id, {
-      onDelete: "set null",
-    }),
+    activityId: text("activity_id"),
 
     // Anomaly classification
     anomalyType: text("anomaly_type").notNull(), // 'impossible_travel', 'new_location', 'concurrent_streams', 'new_device', 'new_country'
@@ -867,6 +870,12 @@ export const anomalyEvents = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    // Migration limits SET NULL to activity_id, preserving the anomaly's server.
+    foreignKey({
+      name: "anomaly_events_activities_server_fk",
+      columns: [table.serverId, table.activityId],
+      foreignColumns: [activities.serverId, activities.id],
+    }).onDelete("set null"),
     index("anomaly_events_user_id_idx").on(table.userId),
     index("anomaly_events_server_id_idx").on(table.serverId),
     index("anomaly_events_activity_id_idx").on(table.activityId),
@@ -1112,8 +1121,8 @@ export const activityLocationsRelations = relations(
   activityLocations,
   ({ one }) => ({
     activity: one(activities, {
-      fields: [activityLocations.activityId],
-      references: [activities.id],
+      fields: [activityLocations.serverId, activityLocations.activityId],
+      references: [activities.serverId, activities.id],
     }),
   })
 );
@@ -1142,8 +1151,8 @@ export const anomalyEventsRelations = relations(anomalyEvents, ({ one }) => ({
     references: [servers.id],
   }),
   activity: one(activities, {
-    fields: [anomalyEvents.activityId],
-    references: [activities.id],
+    fields: [anomalyEvents.serverId, anomalyEvents.activityId],
+    references: [activities.serverId, activities.id],
   }),
 }));
 
