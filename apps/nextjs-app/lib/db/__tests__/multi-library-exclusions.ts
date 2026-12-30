@@ -21,6 +21,9 @@ const { getExcludedItemIds, getStatisticsExclusions } = await import(
   "../exclusions"
 );
 const { getItemDetails } = await import("../items");
+const { getLibraries } = await import("../libraries");
+const { getAggregatedLibraryStatistics, getPerLibraryStatistics } =
+  await import("../library-statistics");
 const { globalSearch } = await import("../search");
 const { getMostWatchedItems } = await import("../statistics");
 
@@ -244,5 +247,63 @@ describe.skipIf(!testUrl)("exclusions for items in several libraries", () => {
     expect(asSelf.users).toHaveLength(1);
     expect(asSelf.activities).toEqual([]);
     expect(asSelf.sessions).toHaveLength(3);
+  });
+
+  test("a library removed from Jellyfin is left out, its plays are not", async () => {
+    await exclude([]);
+    // What the syncs leave of a removed library: the row and its deleted items
+    const removedId = `removed-${suffix}`;
+    const emptyId = `empty-${suffix}`;
+    const goneId = `gone-${suffix}`;
+    await db.insert(libraries).values([
+      { serverId: server.id, id: removedId, name: "Removed", type: "movies" },
+      { serverId: server.id, id: emptyId, name: "Empty", type: "movies" },
+    ]);
+    await db.insert(items).values({
+      id: goneId,
+      serverId: server.id,
+      libraryId: removedId,
+      name: "Gone film",
+      type: "Movie",
+      isFolder: false,
+      rawData: {},
+      deletedAt: new Date("2026-01-02T12:00:00Z"),
+    });
+    await db
+      .insert(itemLibraries)
+      .values({ serverId: server.id, itemId: unrecordedId, libraryId: kidsId });
+    await db.insert(sessions).values({
+      id: `session-${goneId}`,
+      serverId: server.id,
+      userId: viewerId,
+      userName: "Viewer",
+      itemId: goneId,
+      playDuration: 600,
+      startTime: new Date("2026-01-01T12:00:00Z"),
+      percentComplete: 100,
+      completed: true,
+      isPaused: false,
+      isMuted: false,
+      isActive: false,
+      rawData: {},
+    });
+
+    const current = [emptyId, kidsId, moviesId];
+    for (const includeStatisticsExcluded of [true, false]) {
+      const listed = await getLibraries({
+        serverId: server.id,
+        includeStatisticsExcluded,
+      });
+      expect(listed.map((library) => library.id).sort()).toEqual(current);
+    }
+    const perLibrary = await getPerLibraryStatistics({ serverId: server.id });
+    expect(perLibrary.map((library) => library.libraryId).sort()).toEqual(
+      current,
+    );
+    const totals = await getAggregatedLibraryStatistics({
+      serverId: server.id,
+    });
+    expect(totals.libraries_count).toBe(3);
+    expect(totals.total_play_count).toBe(4);
   });
 });

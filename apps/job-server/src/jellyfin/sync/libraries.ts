@@ -1,5 +1,13 @@
-import { and, eq } from "drizzle-orm";
-import { db, libraries, Server, NewLibrary } from "@streamystats/database";
+import { and, eq, inArray, not, notExists } from "drizzle-orm";
+import {
+  db,
+  isCurrentLibrary,
+  itemLibraries,
+  items,
+  libraries,
+  Server,
+  NewLibrary,
+} from "@streamystats/database";
 import { JellyfinClient, JellyfinLibrary } from "../client";
 import {
   SyncMetricsTracker,
@@ -110,7 +118,9 @@ export async function syncLibraries(
       );
     }
 
-    // Remove libraries that no longer exist in Jellyfin
+    // Take out libraries that no longer exist in Jellyfin. Their items stay: the
+    // item sync moves the ones another library lists, as after a rename, and the
+    // deleted items cleanup soft-deletes the rest.
     const jellyfinLibraryIds = jellyfinLibraries.map((lib) => lib.Id);
     if (jellyfinLibraryIds.length > 0) {
       const existingLibraries = await db
@@ -122,11 +132,22 @@ export async function syncLibraries(
         .map((lib) => lib.id)
         .filter((id) => !jellyfinLibraryIds.includes(id));
 
-      for (const staleId of staleLibraryIds) {
-        await db.delete(libraries).where(and(eq(libraries.id, staleId), eq(libraries.serverId, server.id)));
-        metrics.incrementDatabaseOperations();
+      if (staleLibraryIds.length > 0) {
+        await db
+          .delete(itemLibraries)
+          .where(
+            and(
+              eq(itemLibraries.serverId, server.id),
+              inArray(itemLibraries.libraryId, staleLibraryIds)
+            )
+          );
+        await deleteUnusedLibraries({
+          serverId: server.id,
+          libraryIds: staleLibraryIds,
+        });
+        metrics.incrementDatabaseOperations(2);
         console.info(
-          `[libraries-sync] server=${server.name} removed stale library=${staleId}`
+          `[libraries-sync] server=${server.name} not in Jellyfin libraries=${staleLibraryIds.join(",")}`
         );
       }
     }
@@ -175,6 +196,68 @@ export async function syncLibraries(
       error instanceof Error ? error.message : "Unknown error"
     );
   }
+}
+
+/**
+ * The libraries that syncLibraries found gone and that Jellyfin still doesn't
+ * list, along with the ones it does list. Two looks at different times, so a
+ * list that is short for a moment doesn't cost a library its items.
+ */
+export async function findRemovedLibraries({
+  serverId,
+  client,
+}: {
+  serverId: number;
+  client: JellyfinClient;
+}): Promise<{ removedIds: Set<string>; listedIds: string[] }> {
+  const notCurrent = await db
+    .select({ id: libraries.id })
+    .from(libraries)
+    .where(and(eq(libraries.serverId, serverId), not(isCurrentLibrary)));
+  if (notCurrent.length === 0) {
+    return { removedIds: new Set(), listedIds: [] };
+  }
+
+  const listedIds = (await client.getLibraries()).map((lib) => lib.Id);
+  if (listedIds.length === 0) {
+    return { removedIds: new Set(), listedIds };
+  }
+  return {
+    removedIds: new Set(
+      notCurrent.map((lib) => lib.id).filter((id) => !listedIds.includes(id))
+    ),
+    listedIds,
+  };
+}
+
+/**
+ * Deletes those of the libraries that no item is stored under. Deleting any
+ * other would take its items along, and their history with them.
+ */
+export async function deleteUnusedLibraries({
+  serverId,
+  libraryIds,
+}: {
+  serverId: number;
+  libraryIds: string[];
+}): Promise<void> {
+  await db.delete(libraries).where(
+    and(
+      eq(libraries.serverId, serverId),
+      inArray(libraries.id, libraryIds),
+      notExists(
+        db
+          .select({ id: items.id })
+          .from(items)
+          .where(
+            and(
+              eq(items.serverId, libraries.serverId),
+              eq(items.libraryId, libraries.id)
+            )
+          )
+      )
+    )
+  );
 }
 
 async function processLibrary(

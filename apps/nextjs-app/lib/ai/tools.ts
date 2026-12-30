@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   db,
+  isCurrentLibrary,
   items,
   libraries,
   servers,
@@ -1037,7 +1038,7 @@ export function createChatTools(
         const libs = await db
           .select()
           .from(libraries)
-          .where(eq(libraries.serverId, serverId));
+          .where(and(eq(libraries.serverId, serverId), isCurrentLibrary));
 
         return {
           libraries: libs.map((l) => ({

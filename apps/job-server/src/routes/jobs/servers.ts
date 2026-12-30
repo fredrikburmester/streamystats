@@ -8,8 +8,9 @@ import {
   activities,
   users,
   libraries,
+  isCurrentLibrary,
 } from "@streamystats/database";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 
 interface JellyfinSystemInfo {
   Id?: string;
@@ -89,7 +90,9 @@ app.get("/servers/:serverId/libraries", async (c) => {
     const librariesList = await db
       .select()
       .from(libraries)
-      .where(eq(libraries.serverId, parseInt(serverId)))
+      .where(
+        and(eq(libraries.serverId, parseInt(serverId)), isCurrentLibrary)
+      )
       .orderBy(desc(libraries.createdAt));
 
     return c.json({
