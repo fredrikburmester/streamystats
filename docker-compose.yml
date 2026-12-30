@@ -50,20 +50,7 @@ services:
       - HOST=0.0.0.0
       - NEXTJS_URL=http://nextjs-app:3000
       - INTERNAL_API_KEY=${INTERNAL_API_KEY:-${SESSION_SECRET}}
-      # Session polling interval in milliseconds (default: 5000)
-      - SESSION_POLL_INTERVAL_MS=${SESSION_POLL_INTERVAL_MS:-5000}
-      # Cron schedules (standard cron syntax)
-      - CRON_ACTIVITY_SYNC=${CRON_ACTIVITY_SYNC:-*/1 * * * *}
-      - CRON_RECENT_ITEMS_SYNC=${CRON_RECENT_ITEMS_SYNC:-*/1 * * * *}
-      - CRON_USER_SYNC=${CRON_USER_SYNC:-*/1 * * * *}
-      - CRON_PEOPLE_SYNC=${CRON_PEOPLE_SYNC:-*/15 * * * *}
-      - CRON_EMBEDDINGS_SYNC=${CRON_EMBEDDINGS_SYNC:-*/15 * * * *}
-      - CRON_GEOLOCATION_SYNC=${CRON_GEOLOCATION_SYNC:-*/5 * * * *}
-      - CRON_FINGERPRINT_SYNC=${CRON_FINGERPRINT_SYNC:-0 4 * * *}
-      - CRON_JOB_CLEANUP=${CRON_JOB_CLEANUP:-*/1 * * * *}
-      - CRON_OLD_JOB_CLEANUP=${CRON_OLD_JOB_CLEANUP:-0 3 * * *}
-      - CRON_FULL_SYNC=${CRON_FULL_SYNC:-0 2 * * *}
-      - CRON_DELETED_ITEMS_CLEANUP=${CRON_DELETED_ITEMS_CLEANUP:-0 * * * *}
+      # Sync schedules are set per server in the app, under Settings > Jobs
       # Skip full sync on server startup (set to "true" or "1" to skip)
       - SKIP_STARTUP_FULL_SYNC=${SKIP_STARTUP_FULL_SYNC:-false}
     depends_on:
