@@ -1,5 +1,3 @@
-"use server";
-
 import { createHash } from "node:crypto";
 import { db } from "@streamystats/database";
 import {
@@ -9,11 +7,10 @@ import {
   users,
 } from "@streamystats/database/schema";
 import { and, eq } from "drizzle-orm";
-import { requireAdmin } from "./api-auth";
 import {
-  parseDotNetTimestamp,
   parseEpisodeInfo,
   parsePlayMethod,
+  parseTimestamp,
   parseTsvLine,
 } from "./playbackReportingParsers";
 
@@ -44,6 +41,7 @@ export interface ImportState {
   totalCount?: number;
   errorCount?: number;
   skippedCount?: number;
+  existingCount?: number;
   errors?: ImportError[];
 }
 
@@ -108,6 +106,17 @@ function getValue(
   return undefined;
 }
 
+function getNumber(
+  record: Record<string, unknown>,
+  ...keys: string[]
+): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "number") return value;
+  }
+  return undefined;
+}
+
 function buildPlaybackData(
   timestamp: string,
   record: Record<string, unknown>,
@@ -159,14 +168,18 @@ function parsePlaybackReportingJson(
         }
 
         const record = item as Record<string, unknown>;
-        const timestamp =
-          getValue(record, "timestamp", "date", "time") ||
-          new Date().toISOString();
+        const timestamp = getValue(record, "timestamp", "date", "time") ?? "";
 
         const durationValue =
-          getValue(record, "durationSeconds", "duration_seconds", "Duration") ||
+          getValue(record, "durationSeconds", "duration_seconds", "Duration") ??
+          getNumber(
+            record,
+            "durationSeconds",
+            "duration_seconds",
+            "Duration",
+          ) ??
           "0";
-        const parsedDuration = Number.parseInt(durationValue, 10);
+        const parsedDuration = Number.parseInt(String(durationValue), 10);
 
         if (Number.isNaN(parsedDuration) || parsedDuration < 0) {
           return null;
@@ -195,7 +208,19 @@ function parsePlaybackReportingJson(
 // Validation
 // =============================================================================
 
-function validatePlaybackReportingData(data: PlaybackReportingData[]): {
+function isTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validatePlaybackReportingData(
+  data: PlaybackReportingData[],
+  timeZone: string,
+): {
   isValid: boolean;
   error?: string;
 } {
@@ -223,9 +248,7 @@ function validatePlaybackReportingData(data: PlaybackReportingData[]): {
       };
     }
 
-    // Use our custom timestamp parser for validation
-    const parsed = parseDotNetTimestamp(session.timestamp);
-    if (parsed === undefined && Number.isNaN(Date.parse(session.timestamp))) {
+    if (parseTimestamp({ raw: session.timestamp, timeZone }) === undefined) {
       return {
         isValid: false,
         error: `Invalid timestamp format at index ${i}: ${session.timestamp}`,
@@ -240,34 +263,22 @@ function validatePlaybackReportingData(data: PlaybackReportingData[]): {
 // Main Import Function
 // =============================================================================
 
-export async function importFromPlaybackReporting(
-  prevState: ImportState,
-  formData: FormData,
-): Promise<ImportState> {
+/** The caller checks that the user is an admin of the server. */
+export async function importFromPlaybackReporting({
+  serverId,
+  file,
+  timeZone,
+}: {
+  serverId: number;
+  file: File;
+  /** The zone Jellyfin runs in, which the export doesn't mention. */
+  timeZone: string;
+}): Promise<ImportState> {
   try {
-    const serverId = formData.get("serverId");
-    const file = formData.get("file") as File;
-
-    if (!serverId || !file) {
+    if (!isTimeZone(timeZone)) {
       return {
         type: "error",
-        message: "Server ID and file are required",
-      };
-    }
-
-    const serverIdNum = Number(serverId);
-    if (Number.isNaN(serverIdNum)) {
-      return {
-        type: "error",
-        message: "Invalid server ID",
-      };
-    }
-
-    const { error: authError } = await requireAdmin(serverIdNum);
-    if (authError) {
-      return {
-        type: "error",
-        message: "Admin privileges required",
+        message: "Choose the time zone your Jellyfin server runs in",
       };
     }
 
@@ -290,7 +301,7 @@ export async function importFromPlaybackReporting(
       };
     }
 
-    const validationResult = validatePlaybackReportingData(data);
+    const validationResult = validatePlaybackReportingData(data, timeZone);
     if (!validationResult.isValid) {
       return {
         type: "error",
@@ -302,17 +313,21 @@ export async function importFromPlaybackReporting(
     const totalCount = data.length;
     let errorCount = 0;
     let skippedCount = 0;
+    let existingCount = 0;
     const errors: ImportError[] = [];
     const maxErrors = 50; // Limit error list size
 
     for (const playbackData of data) {
       try {
-        const result = await importPlaybackReportingSession(
+        const result = await importPlaybackReportingSession({
           playbackData,
-          serverIdNum,
-        );
+          serverId,
+          timeZone,
+        });
         if (result.success) {
           importedCount++;
+        } else if (result.existing) {
+          existingCount++;
         } else {
           skippedCount++;
           if (errors.length < maxErrors) {
@@ -339,11 +354,12 @@ export async function importFromPlaybackReporting(
 
     return {
       type: "success",
-      message: `Successfully imported ${importedCount} of ${totalCount} sessions from Playback Reporting`,
+      message: `Imported ${importedCount} of ${totalCount} sessions from Playback Reporting`,
       importedCount,
       totalCount,
       errorCount,
       skippedCount,
+      existingCount,
       errors: errors.length > 0 ? errors : undefined,
     };
   } catch (error) {
@@ -360,31 +376,31 @@ export async function importFromPlaybackReporting(
 
 interface ImportResult {
   success: boolean;
+  existing?: boolean;
   reason: string;
 }
 
-async function importPlaybackReportingSession(
-  playbackData: PlaybackReportingData,
-  serverId: number,
-): Promise<ImportResult> {
+async function importPlaybackReportingSession({
+  playbackData,
+  serverId,
+  timeZone,
+}: {
+  playbackData: PlaybackReportingData;
+  serverId: number;
+  timeZone: string;
+}): Promise<ImportResult> {
   if (!playbackData.timestamp) {
     return { success: false, reason: "Missing timestamp" };
   }
 
-  // Parse timestamp using our custom parser first, fallback to Date
-  let sessionTime: Date;
-  const parsedMs = parseDotNetTimestamp(playbackData.timestamp);
-  if (parsedMs !== undefined) {
-    sessionTime = new Date(parsedMs);
-  } else {
-    sessionTime = new Date(playbackData.timestamp);
-    if (Number.isNaN(sessionTime.getTime())) {
-      return {
-        success: false,
-        reason: `Invalid timestamp: ${playbackData.timestamp}`,
-      };
-    }
+  const startMs = parseTimestamp({ raw: playbackData.timestamp, timeZone });
+  if (startMs === undefined) {
+    return {
+      success: false,
+      reason: `Invalid timestamp: ${playbackData.timestamp}`,
+    };
   }
+  const sessionTime = new Date(startMs);
 
   // Skip sessions with no duration or invalid duration
   if (playbackData.durationSeconds === undefined) {
@@ -429,7 +445,9 @@ async function importPlaybackReportingSession(
       const existingUser = await db
         .select({ id: users.id, name: users.name })
         .from(users)
-        .where(eq(users.id, playbackData.userId))
+        .where(
+          and(eq(users.id, playbackData.userId), eq(users.serverId, serverId)),
+        )
         .limit(1);
 
       if (existingUser.length === 0) {
@@ -465,7 +483,9 @@ async function importPlaybackReportingSession(
   }
 
   // Deterministic ID from content fields so re-importing the same file
-  // produces the same IDs and onConflictDoNothing() prevents duplicates
+  // produces the same IDs and onConflictDoNothing() prevents duplicates. It has
+  // to stay the timestamp as written: that is what older versions hashed, and
+  // it is the same whichever time zone is chosen.
   const sessionId = createHash("sha256")
     .update(
       `${serverId}|${playbackData.userId ?? ""}|${playbackData.itemId ?? ""}|${playbackData.timestamp}|${durationSeconds}`,
@@ -481,7 +501,8 @@ async function importPlaybackReportingSession(
     userId: finalUserId,
     itemId: finalItemId,
     userName: userName,
-    userServerId: finalUserId,
+    // Also for a user we don't know: a merge finds their plays by this id
+    userServerId: playbackData.userId ?? null,
     itemName: playbackData.itemName || "Unknown Item",
     seriesName: seriesName,
     clientName: playbackData.clientName || "Unknown Client",
@@ -540,7 +561,14 @@ async function importPlaybackReportingSession(
   };
 
   try {
-    await db.insert(sessions).values(sessionData).onConflictDoNothing();
+    const inserted = await db
+      .insert(sessions)
+      .values(sessionData)
+      .onConflictDoNothing()
+      .returning({ id: sessions.id });
+    if (inserted.length === 0) {
+      return { success: false, existing: true, reason: "Already imported" };
+    }
   } catch (dbError) {
     const errorMsg =
       dbError instanceof Error ? dbError.message : "Unknown database error";
