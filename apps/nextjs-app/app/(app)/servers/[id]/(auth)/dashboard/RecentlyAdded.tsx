@@ -13,7 +13,7 @@ import {
   Tv,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { MarkAsWatchedMenuItem } from "@/components/MarkAsWatchedMenuItem";
@@ -40,9 +40,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { useInfiniteList } from "@/hooks/useInfiniteList";
 import { getRecentlyAddedItems } from "@/lib/db/recently-added";
 import type { RecentlyAddedItem } from "@/lib/db/recently-added-types";
 import type { ServerPublic } from "@/lib/types";
+import { LoadMoreError } from "./LoadMoreError";
 
 interface WatchlistInfo {
   id: number;
@@ -87,10 +89,14 @@ export function RecentlyAdded({
   itemType,
   userId,
 }: RecentlyAddedProps) {
-  const [items, setItems] = useState(initialItems);
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const fetchPage = useCallback(
+    (offset: number) => getRecentlyAddedItems(server.id, itemType, 20, offset),
+    [server.id, itemType],
+  );
+  const { items, sentinelRef, failed, isLoading, retry } = useInfiniteList({
+    initialItems,
+    fetchPage,
+  });
 
   const theme = themeConfig[itemType];
   const Icon = theme.icon;
@@ -256,49 +262,6 @@ export function RecentlyAdded({
       (wl) => !wl.allowedItemType || wl.allowedItemType === itemTypeFilter,
     );
   };
-
-  useEffect(() => {
-    setItems(initialItems);
-    setHasMore(true);
-  }, [initialItems]);
-
-  useEffect(() => {
-    if (!sentinelRef.current) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries;
-        if (entry?.isIntersecting && !isLoading && hasMore) {
-          setIsLoading(true);
-          getRecentlyAddedItems(server.id, itemType, 20, items.length)
-            .then((result) => {
-              if (!result || result.length === 0) {
-                setHasMore(false);
-              } else {
-                setItems((prev) => [...prev, ...result]);
-              }
-            })
-            .catch((error) => {
-              console.error("Error fetching next page:", error);
-            })
-            .finally(() => {
-              setIsLoading(false);
-            });
-        }
-      },
-      {
-        root: null,
-        rootMargin: "100px",
-        threshold: 0.1,
-      },
-    );
-
-    observer.observe(sentinelRef.current);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, [server.id, itemType, items.length, isLoading, hasMore]);
 
   if (!items || items.length === 0) {
     return null;
@@ -488,6 +451,9 @@ export function RecentlyAdded({
                       </div>
                     );
                   })}
+                  {failed && (
+                    <LoadMoreError isRetrying={isLoading} onRetry={retry} />
+                  )}
                   <div ref={sentinelRef} className="flex-shrink-0 w-4" />
                 </div>
                 <ScrollBar orientation="horizontal" />
