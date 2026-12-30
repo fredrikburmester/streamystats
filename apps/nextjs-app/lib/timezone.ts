@@ -8,35 +8,6 @@ export const DEFAULT_TIMEZONE = "Etc/UTC";
 export const TIMEZONE = process.env.TZ || DEFAULT_TIMEZONE;
 
 /**
- * Converts a UTC hour to the local hour in the specified timezone
- * @param utcHour Hour in UTC (0-23)
- * @param timezone IANA timezone identifier (e.g., "America/New_York")
- * @returns Hour in the specified timezone (0-23)
- */
-export function utcHourToLocalHour(
-  utcHour: number,
-  timezone: string = DEFAULT_TIMEZONE,
-): number {
-  // Create a date for today at the specified UTC hour
-  const today = new Date();
-  const utcDate = new Date(
-    Date.UTC(
-      today.getUTCFullYear(),
-      today.getUTCMonth(),
-      today.getUTCDate(),
-      utcHour,
-      0,
-      0,
-      0,
-    ),
-  );
-
-  // Convert to the target timezone
-  const zonedDate = toZonedTime(utcDate, timezone);
-  return zonedDate.getHours();
-}
-
-/**
  * Converts a UTC date to a date in the specified timezone
  * @param date Date in UTC
  * @param timezone IANA timezone identifier (e.g., "America/New_York")

@@ -1,10 +1,9 @@
-import { format, subDays } from "date-fns";
+import { subDays } from "date-fns";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Container } from "@/components/Container";
 import { PageTitle } from "@/components/PageTitle";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setEndDateToEndOfDay } from "@/dates";
 import { getServer } from "@/lib/db/server";
 import {
   getTranscodingStatistics,
@@ -12,6 +11,7 @@ import {
 } from "@/lib/db/transcoding-statistics";
 
 import { getMe, getUsers, isUserAdmin } from "@/lib/db/users";
+import { formatLocalDate } from "@/lib/timezone";
 import type { ServerPublic } from "@/lib/types";
 import { TranscodingStatistics } from "../TranscodingStatistics";
 import { TranscodingFilters } from "./TranscodingFilters";
@@ -40,8 +40,11 @@ export default async function TranscodingPage({
     const today = new Date();
     const start = subDays(today, 90);
     const query = new URLSearchParams();
-    query.set("startDate", format(start, "yyyy-MM-dd"));
-    query.set("endDate", format(today, "yyyy-MM-dd"));
+    query.set(
+      "startDate",
+      formatLocalDate(start, "yyyy-MM-dd", server.timezone),
+    );
+    query.set("endDate", formatLocalDate(today, "yyyy-MM-dd", server.timezone));
     if (userId) query.set("userId", userId);
 
     redirect(`/servers/${id}/dashboard/transcoding?${query.toString()}`);
@@ -49,8 +52,7 @@ export default async function TranscodingPage({
 
   const isAllTime = startDate === "all";
   const effectiveStartDate = isAllTime ? undefined : startDate;
-  const effectiveEndDate =
-    isAllTime || !endDate ? undefined : setEndDateToEndOfDay(endDate);
+  const effectiveEndDate = isAllTime ? undefined : endDate;
 
   const [isAdmin, me] = await Promise.all([isUserAdmin(), getMe()]);
 

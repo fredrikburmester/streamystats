@@ -29,6 +29,7 @@ import {
   type UserSummary,
   userSummaryColumns,
 } from "./row-columns";
+import { atTimezone, getServerTimezone } from "./server-time";
 
 export interface ItemStats {
   totalViews: number;
@@ -640,10 +641,14 @@ export const getItemWatchCountByMonth = async ({
     userExclusion,
   );
 
+  const startedAt = atTimezone(
+    sessions.startTime,
+    await getServerTimezone(serverId),
+  );
   const result = await db
     .select({
-      month: sql<number>`EXTRACT(MONTH FROM ${sessions.startTime})`,
-      year: sql<number>`EXTRACT(YEAR FROM ${sessions.startTime})`,
+      month: sql<number>`EXTRACT(MONTH FROM ${startedAt})`,
+      year: sql<number>`EXTRACT(YEAR FROM ${startedAt})`,
       watch_count: count(sessions.id),
       unique_users: sql<number>`COUNT(DISTINCT ${sessions.userId})`,
       total_watch_time: sum(sessions.playDuration),
@@ -651,12 +656,12 @@ export const getItemWatchCountByMonth = async ({
     .from(sessions)
     .where(whereCondition)
     .groupBy(
-      sql`EXTRACT(MONTH FROM ${sessions.startTime})`,
-      sql`EXTRACT(YEAR FROM ${sessions.startTime})`,
+      sql`EXTRACT(MONTH FROM ${startedAt})`,
+      sql`EXTRACT(YEAR FROM ${startedAt})`,
     )
     .orderBy(
-      sql`EXTRACT(YEAR FROM ${sessions.startTime})`,
-      sql`EXTRACT(MONTH FROM ${sessions.startTime})`,
+      sql`EXTRACT(YEAR FROM ${startedAt})`,
+      sql`EXTRACT(MONTH FROM ${startedAt})`,
     );
 
   return result.map((row) => ({

@@ -17,9 +17,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import type { WatchTimePerHour as IWatchTimePerHour } from "@/lib/db/users";
-import { utcHourToLocalHour } from "@/lib/timezone";
 import { formatDuration } from "@/lib/utils";
-import { useServerTimezone } from "@/providers/ServerTimezoneProvider";
 
 const chartConfig = {
   watchTime: {
@@ -39,24 +37,15 @@ export const WatchTimePerHour: React.FC<Props> = ({
   subtitle,
   data,
 }) => {
-  const timezone = useServerTimezone();
-
   const formattedData = React.useMemo(() => {
     if (!data) return [];
 
-    // Convert UTC hours to local hours and sort by local hour (0-23)
-    const converted = data.map((item) => {
-      const localHour = utcHourToLocalHour(item.hour, timezone);
-      return {
-        hour: formatHour(localHour),
-        watchTime: item.watchTime,
-        rawHour: localHour,
-      };
-    });
-
-    // Sort by local hour so chart displays 00, 01, 02, ... 23
-    return converted.sort((a, b) => a.rawHour - b.rawHour);
-  }, [data, timezone]);
+    return data.map((item) => ({
+      hour: formatHour(item.hour),
+      watchTime: item.watchTime,
+      rawHour: item.hour,
+    }));
+  }, [data]);
 
   return (
     <Card>

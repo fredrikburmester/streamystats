@@ -19,6 +19,7 @@ import {
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
+import { atTimezone, getServerTimezone } from "./server-time";
 import { toSessionDateRange } from "./session-date-range";
 
 interface ItemWithStats extends ItemSummary {
@@ -56,7 +57,10 @@ export async function getMostWatchedItems({
   );
 
   // First get the aggregated session data for Movies and Episodes
-  const whereConditions: SQL[] = [
+  const timezone = await getServerTimezone(serverId);
+  const { start, end } = toSessionDateRange({ startDate, endDate, timezone });
+
+  const whereConditions: (SQL | undefined)[] = [
     eq(sessions.serverId, Number(serverId)),
     isNotNull(sessions.itemId),
   ];
@@ -66,7 +70,6 @@ export async function getMostWatchedItems({
     whereConditions.push(eq(sessions.userId, String(userId)));
   }
 
-  const { start, end } = toSessionDateRange({ startDate, endDate });
   if (start) {
     whereConditions.push(gte(sessions.startTime, start));
   }
@@ -248,10 +251,14 @@ export async function getWatchTimePerType({
     viewerUserId,
   );
 
-  const whereConditions: SQL[] = [
+  const timezone = await getServerTimezone(serverId);
+  const startedAt = atTimezone(sessions.startTime, timezone);
+  const { start, end } = toSessionDateRange({ startDate, endDate, timezone });
+
+  const whereConditions: (SQL | undefined)[] = [
     eq(sessions.serverId, Number(serverId)),
-    gte(sessions.startTime, new Date(startDate)),
-    lte(sessions.startTime, new Date(endDate)),
+    start && gte(sessions.startTime, start),
+    end && lte(sessions.startTime, end),
     isNotNull(sessions.itemId),
   ];
 
@@ -267,14 +274,14 @@ export async function getWatchTimePerType({
 
   const rawResults = await db
     .select({
-      date: sql<string>`DATE(${sessions.startTime})`.as("date"),
+      date: sql<string>`DATE(${startedAt})`.as("date"),
       itemId: sessions.itemId,
       totalWatchTime: sum(sessions.playDuration),
     })
     .from(sessions)
     .where(and(...whereConditions))
-    .groupBy(sql`DATE(${sessions.startTime})`, sessions.itemId)
-    .orderBy(sql`DATE(${sessions.startTime})`);
+    .groupBy(sql`DATE(${startedAt})`, sessions.itemId)
+    .orderBy(sql`DATE(${startedAt})`);
 
   const results = rawResults
     .map((result) => ({
@@ -390,10 +397,14 @@ export async function getWatchTimeByLibrary({
   const { userExclusion, librariesTableExclusion } =
     await getStatisticsExclusions(serverId, viewerUserId);
 
-  const whereConditions: SQL[] = [
+  const timezone = await getServerTimezone(serverId);
+  const startedAt = atTimezone(sessions.startTime, timezone);
+  const { start, end } = toSessionDateRange({ startDate, endDate, timezone });
+
+  const whereConditions: (SQL | undefined)[] = [
     eq(sessions.serverId, Number(serverId)),
-    gte(sessions.startTime, new Date(startDate)),
-    lte(sessions.startTime, new Date(endDate)),
+    start && gte(sessions.startTime, start),
+    end && lte(sessions.startTime, end),
     isNotNull(sessions.itemId),
   ];
 
@@ -407,7 +418,7 @@ export async function getWatchTimeByLibrary({
 
   const results = await db
     .select({
-      date: sql<string>`DATE(${sessions.startTime})`.as("date"),
+      date: sql<string>`DATE(${startedAt})`.as("date"),
       libraryId: libraries.id,
       libraryName: libraries.name,
       libraryType: libraries.type,
@@ -427,13 +438,13 @@ export async function getWatchTimeByLibrary({
     )
     .where(and(...whereConditions))
     .groupBy(
-      sql`DATE(${sessions.startTime})`,
+      sql`DATE(${startedAt})`,
       libraries.serverId,
       libraries.id,
       libraries.name,
       libraries.type,
     )
-    .orderBy(sql`DATE(${sessions.startTime})`, libraries.name);
+    .orderBy(sql`DATE(${startedAt})`, libraries.name);
 
   const statistics: LibraryWatchTime = {};
 
@@ -479,11 +490,15 @@ export async function getMostWatchedDay({
     viewerUserId,
   );
 
-  const whereConditions: SQL[] = [
+  const timezone = await getServerTimezone(serverId);
+  const startedAt = atTimezone(sessions.startTime, timezone);
+  const { start, end } = toSessionDateRange({ startDate, endDate, timezone });
+
+  const whereConditions: (SQL | undefined)[] = [
     eq(sessions.serverId, Number(serverId)),
     isNotNull(sessions.startTime),
-    gte(sessions.startTime, new Date(startDate)),
-    lte(sessions.startTime, new Date(endDate)),
+    start && gte(sessions.startTime, start),
+    end && lte(sessions.startTime, end),
   ];
 
   if (userId !== undefined) {
@@ -501,7 +516,7 @@ export async function getMostWatchedDay({
   // Join with items to filter by library
   const rows = await db
     .select({
-      date: sql<string>`DATE(${sessions.startTime})`.as("date"),
+      date: sql<string>`DATE(${startedAt})`.as("date"),
       totalWatchTime: sum(sessions.playDuration).as("totalWatchTime"),
     })
     .from(sessions)
@@ -510,7 +525,7 @@ export async function getMostWatchedDay({
       and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
     )
     .where(and(...whereConditions))
-    .groupBy(sql`DATE(${sessions.startTime})`)
+    .groupBy(sql`DATE(${startedAt})`)
     .orderBy(desc(sum(sessions.playDuration)))
     .limit(1);
 
@@ -546,12 +561,16 @@ export async function getMostActiveUsersDay({
     viewerUserId,
   );
 
-  const whereConditions: SQL[] = [
+  const timezone = await getServerTimezone(serverId);
+  const startedAt = atTimezone(sessions.startTime, timezone);
+  const { start, end } = toSessionDateRange({ startDate, endDate, timezone });
+
+  const whereConditions: (SQL | undefined)[] = [
     eq(sessions.serverId, Number(serverId)),
     isNotNull(sessions.startTime),
     isNotNull(sessions.userId),
-    gte(sessions.startTime, new Date(startDate)),
-    lte(sessions.startTime, new Date(endDate)),
+    start && gte(sessions.startTime, start),
+    end && lte(sessions.startTime, end),
   ];
 
   // Add exclusion filters
@@ -561,14 +580,14 @@ export async function getMostActiveUsersDay({
 
   const rows = await db
     .select({
-      date: sql<string>`DATE(${sessions.startTime})`.as("date"),
+      date: sql<string>`DATE(${startedAt})`.as("date"),
       activeUsers: sql<number>`COUNT(DISTINCT ${sessions.userId})`.as(
         "activeUsers",
       ),
     })
     .from(sessions)
     .where(and(...whereConditions))
-    .groupBy(sql`DATE(${sessions.startTime})`)
+    .groupBy(sql`DATE(${startedAt})`)
     .orderBy(desc(sql<number>`COUNT(DISTINCT ${sessions.userId})`))
     .limit(1);
 

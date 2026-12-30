@@ -1,3 +1,4 @@
+import { startOfISOWeek } from "date-fns";
 import { redirect } from "next/navigation";
 import { Container } from "@/components/Container";
 import { PageTitle } from "@/components/PageTitle";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/db/locations";
 import { getServer } from "@/lib/db/server";
 import { getUserById } from "@/lib/db/users";
+import { localToUtc, utcToLocal } from "@/lib/timezone";
 import { UserSecurityContent } from "./UserSecurityContent";
 
 export default async function UserSecurityPage({
@@ -30,22 +32,26 @@ export default async function UserSecurityPage({
     redirect("/");
   }
 
-  // Calculate start of current week (Monday)
-  const now = new Date();
-  const dayOfWeek = now.getUTCDay();
-  const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-  const weekStart = new Date(now);
-  weekStart.setUTCDate(now.getUTCDate() - daysToMonday);
-  weekStart.setUTCHours(0, 0, 0, 0);
+  const weekStart = localToUtc(
+    startOfISOWeek(utcToLocal(new Date(), server.timezone)),
+    server.timezone,
+  );
 
-  const [locations, locationHistory, fingerprint, anomalyData, weekHistogram] =
-    await Promise.all([
-      getUserUniqueLocations(server.id, user.id),
-      getUserLocationHistory(server.id, user.id, 20),
-      getUserFingerprint(server.id, user.id),
-      getUserAnomalies(server.id, user.id),
-      getUserHourHistogram(server.id, user.id, weekStart),
-    ]);
+  const [
+    locations,
+    locationHistory,
+    fingerprint,
+    anomalyData,
+    weekHistogram,
+    allTimeHistogram,
+  ] = await Promise.all([
+    getUserUniqueLocations(server.id, user.id),
+    getUserLocationHistory(server.id, user.id, 20),
+    getUserFingerprint(server.id, user.id),
+    getUserAnomalies(server.id, user.id),
+    getUserHourHistogram(server.id, user.id, weekStart),
+    getUserHourHistogram(server.id, user.id),
+  ]);
 
   return (
     <Container className="flex flex-col">
@@ -68,6 +74,7 @@ export default async function UserSecurityPage({
         anomalies={anomalyData.anomalies}
         unresolvedCount={anomalyData.unresolvedCount}
         weekHistogram={weekHistogram}
+        allTimeHistogram={allTimeHistogram}
       />
     </Container>
   );

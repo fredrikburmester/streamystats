@@ -14,6 +14,8 @@ import {
 } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
+import { getServerTimezone } from "./server-time";
+import { toSessionDateRange } from "./session-date-range";
 
 export interface ClientStat {
   clientName: string;
@@ -89,11 +91,16 @@ export async function getClientStatistics({
     isNotNull(sessions.clientName),
   ];
 
-  if (startDate) {
-    whereConditions.push(gte(sessions.startTime, new Date(startDate)));
+  const { start, end } = toSessionDateRange({
+    startDate,
+    endDate,
+    timezone: await getServerTimezone(serverId),
+  });
+  if (start) {
+    whereConditions.push(gte(sessions.startTime, start));
   }
-  if (endDate) {
-    whereConditions.push(lte(sessions.startTime, new Date(endDate)));
+  if (end) {
+    whereConditions.push(lte(sessions.startTime, end));
   }
   if (userId) {
     whereConditions.push(eq(sessions.userId, userId));

@@ -38,6 +38,7 @@ interface UserSecurityContentProps {
   anomalies: Anomaly[];
   unresolvedCount: number;
   weekHistogram: Record<number, number>;
+  allTimeHistogram: Record<number, number>;
 }
 
 export function UserSecurityContent({
@@ -49,6 +50,7 @@ export function UserSecurityContent({
   anomalies,
   unresolvedCount,
   weekHistogram,
+  allTimeHistogram,
 }: UserSecurityContentProps) {
   const router = useRouter();
   const [_isPending, startTransition] = useTransition();
@@ -171,7 +173,7 @@ export function UserSecurityContent({
         )}
 
         <ActivityHeatmap
-          allTimeHistogram={fingerprint?.hourHistogram || {}}
+          allTimeHistogram={allTimeHistogram}
           weekHistogram={weekHistogram}
         />
 
