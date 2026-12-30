@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.23.5](https://github.com/fredrikburmester/streamystats/compare/v2.23.4...v2.23.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep other servers and excluded users out of item viewers and stats ([#676](https://github.com/fredrikburmester/streamystats/issues/676)) ([73b24e6](https://github.com/fredrikburmester/streamystats/commit/73b24e653180a48ce014aad872f556b52dee22cd))
+* keep plays across restarts and failed saves ([#677](https://github.com/fredrikburmester/streamystats/issues/677)) ([5044b12](https://github.com/fredrikburmester/streamystats/commit/5044b12ecf80eac1f5bf8d37ed9da8dd53b5b4f1))
+
 ## [2.23.4](https://github.com/fredrikburmester/streamystats/compare/v2.23.3...v2.23.4) (2026-12-30)
 
 
