@@ -49,6 +49,9 @@ const readExclusionSettings = cache(async function readExclusionSettings(
 /**
  * Get the library IDs a user is allowed to access, or null if unrestricted.
  * Returns null when the user has EnableAllFolders=true or is an admin.
+ * A user who isn't in the database yet gets no libraries: what they may see is
+ * unknown until they're synced. Admins and API keys never get here, since
+ * callers leave the user out for them.
  * Returns the intersection of user's enabledFolders minus server exclusions otherwise.
  */
 async function getUserAllowedLibraryIds(
@@ -72,7 +75,10 @@ const readUserAllowedLibraryIds = cache(
       },
     });
 
-    if (!user || user.isAdministrator || user.enableAllFolders) {
+    if (!user) {
+      return [];
+    }
+    if (user.isAdministrator || user.enableAllFolders) {
       return null;
     }
 
@@ -108,7 +114,9 @@ export async function getStatisticsExclusions(
 ) {
   const [settings, allowedLibraryIds] = await Promise.all([
     getExclusionSettings(serverId),
-    userId ? getUserAllowedLibraryIds(serverId, userId) : Promise.resolve(null),
+    userId === undefined
+      ? Promise.resolve(null)
+      : getUserAllowedLibraryIds(serverId, userId),
   ]);
   const { excludedUserIds, excludedLibraryIds } = settings;
 

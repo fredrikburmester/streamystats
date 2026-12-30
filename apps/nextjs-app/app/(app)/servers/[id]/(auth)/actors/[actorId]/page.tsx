@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/Container";
 import { getActorDetails } from "@/lib/db/actors";
 import { getServer } from "@/lib/db/server";
+import { getViewerUserId } from "@/lib/db/users";
 import { ActorFilmography } from "./ActorFilmography";
 import { ActorHeader } from "./ActorHeader";
 
@@ -20,6 +21,7 @@ export default async function ActorPage({
   const actorDetails = await getActorDetails({
     serverId: server.id,
     actorId: decodeURIComponent(actorId),
+    viewerUserId: await getViewerUserId(),
   });
 
   if (!actorDetails) {

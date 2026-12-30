@@ -340,6 +340,11 @@ async function searchSessions(
   limit: number = 5,
   viewerUserId?: string,
 ): Promise<SearchResult[]> {
+  const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
+
   const results = await db
     .select({
       id: sessions.id,
@@ -352,10 +357,16 @@ async function searchSessions(
       itemId: sessions.itemId,
     })
     .from(sessions)
+    .leftJoin(
+      items,
+      and(eq(sessions.itemId, items.id), eq(sessions.serverId, items.serverId)),
+    )
     .where(
       and(
         eq(sessions.serverId, serverId),
         viewerUserId ? eq(sessions.userId, viewerUserId) : undefined,
+        userExclusion,
+        itemLibraryExclusion,
         or(
           ilike(sessions.itemName, `%${query}%`),
           ilike(sessions.seriesName, `%${query}%`),
@@ -389,10 +400,28 @@ async function searchActors(
   serverId: number,
   query: string,
   limit: number = 5,
+  viewerUserId?: string,
 ): Promise<SearchResult[]> {
   if (!query.trim()) return [];
 
   const searchQuery = buildTsQuery(query);
+
+  // Someone who is only in titles the viewer can't see has no page to open
+  const { itemLibraryExclusion } = await getStatisticsExclusions(
+    serverId,
+    viewerUserId,
+  );
+  const libraryFilter: SQL = itemLibraryExclusion
+    ? sql`AND EXISTS (
+        SELECT 1
+        FROM item_people visible
+        JOIN ${items} ON ${items.serverId} = visible.server_id AND ${items.id} = visible.item_id
+        WHERE visible.person_id = p.id
+          AND visible.server_id = p.server_id
+          AND ${items.deletedAt} IS NULL
+          AND ${itemLibraryExclusion}
+      )`
+    : sql``;
 
   // Query the normalized people table with proper indexes
   // Uses GIN trigram index for ILIKE and word_similarity
@@ -436,6 +465,7 @@ async function searchActors(
         OR word_similarity(${query}, p.name) > 0.3
         OR p.search_vector @@ plainto_tsquery('english', ${searchQuery})
       )
+      ${libraryFilter}
     ORDER BY similarity_score DESC
     LIMIT ${limit}
   `);
@@ -507,7 +537,7 @@ export async function globalSearch(
     // The activity log holds everyone's sign-ins and IP addresses.
     viewerUserId ? [] : searchActivities(serverId, query, activityLimit),
     searchSessions(serverId, query, sessionLimit, viewerUserId),
-    searchActors(serverId, query, actorLimit),
+    searchActors(serverId, query, actorLimit, viewerUserId),
   ]);
 
   const total =

@@ -88,9 +88,19 @@ export default async function ItemDetailsPage({
   let similarItems: Array<RecommendationItem | SeriesRecommendationItem> = [];
 
   if (itemDetails.item.type === "Series") {
-    similarItems = await getSimilarSeriesForItem(server.id, itemId, 20);
+    similarItems = await getSimilarSeriesForItem(
+      server.id,
+      itemId,
+      20,
+      viewerUserId,
+    );
   } else if (itemDetails.item.type === "Movie") {
-    similarItems = await getSimilarItemsForItem(server.id, itemId, 20);
+    similarItems = await getSimilarItemsForItem(
+      server.id,
+      itemId,
+      20,
+      viewerUserId,
+    );
   }
 
   // A series removed from Jellyfin only has deleted episodes left, which

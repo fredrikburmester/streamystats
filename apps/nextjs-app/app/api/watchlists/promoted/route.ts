@@ -72,7 +72,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Authenticate via MediaBrowser token
-  if (!(await authenticateMediaBrowserForServer({ request, server }))) {
+  const session = await authenticateMediaBrowserForServer({ request, server });
+  if (!session) {
     return jsonResponse(
       {
         error: "Unauthorized",
@@ -91,7 +92,11 @@ export async function GET(request: NextRequest) {
   );
   const includePreview = searchParams.get("includePreview") !== "false";
 
-  const watchlists = await getPromotedWatchlists({ serverId: server.id });
+  const viewerUserId = session.isAdmin ? undefined : session.id;
+  const watchlists = await getPromotedWatchlists({
+    serverId: server.id,
+    viewerUserId,
+  });
   const limitedWatchlists = watchlists.slice(0, limit);
 
   // Return IDs-only format
@@ -110,6 +115,8 @@ export async function GET(request: NextRequest) {
         limitedWatchlists.map(async (w) => {
           const previewItems = await getWatchlistPreviewItems({
             watchlistId: w.id,
+            serverId: server.id,
+            viewerUserId,
           });
           return {
             ...w,

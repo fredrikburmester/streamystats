@@ -31,12 +31,14 @@ export {
 export const getActorDetails = async ({
   serverId,
   actorId,
+  viewerUserId,
 }: {
   serverId: number;
   actorId: string;
+  viewerUserId?: string;
 }): Promise<ActorDetailsResponse | null> => {
   // Get exclusion settings
-  const exclusions = await getStatisticsExclusions(serverId);
+  const exclusions = await getStatisticsExclusions(serverId, viewerUserId);
 
   // Get the person info from the people table
   const personResult = await db
@@ -72,6 +74,7 @@ export const getActorDetails = async ({
         eq(itemPeople.personId, actorId),
         eq(itemPeople.serverId, serverId),
         sql`${items.deletedAt} IS NULL`,
+        exclusions.itemLibraryExclusion,
       ),
     )
     .orderBy(itemPeople.sortOrder);
