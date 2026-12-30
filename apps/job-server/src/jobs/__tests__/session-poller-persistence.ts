@@ -139,6 +139,7 @@ for (const scenario of scenarios) {
     100,
     10,
     false,
+    new Date(),
   ]);
   assert.equal(saved.length, 1, scenario.name);
   assert.equal(saved[0]?.itemId, scenario.expectedId, scenario.name);

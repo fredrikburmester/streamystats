@@ -76,6 +76,7 @@ export interface TrackedSession {
   startTime: Date;
   lastActivityDate?: Date;
   lastPlaybackCheckIn?: Date;
+  lastCheckInSeenAt?: Date;
   lastUpdateTime: Date;
   isPaused: boolean;
   playMethod?: string;
