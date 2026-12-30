@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getJobQueue, JobTypes } from "../../jobs/queue";
 import { JELLYFIN_JOB_NAMES } from "../../jellyfin/workers";
 import { BACKFILL_JOB_NAMES, STREAMYSTATS_VERSION } from "../../jobs/server-jobs";
+import { activityScheduler } from "../../jobs/scheduler";
 import {
   db,
   servers,
@@ -265,6 +266,11 @@ app.post("/create-server", async (c) => {
         .insert(servers)
         .values(newServer)
         .returning();
+
+      await activityScheduler.scheduleNewServer(
+        createdServer.id,
+        createdServer.name
+      );
 
       const boss = await getJobQueue();
       const jobId = await boss.send(

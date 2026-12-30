@@ -121,6 +121,27 @@ const cancelServerJobs = async (serverId: number): Promise<void> => {
 };
 
 /**
+ * Has the job server drop the recurring jobs of servers that are gone
+ */
+const removeOrphanedSchedules = async (): Promise<void> => {
+  const jobServerUrl =
+    process.env.JOB_SERVER_URL && process.env.JOB_SERVER_URL !== "undefined"
+      ? process.env.JOB_SERVER_URL
+      : "http://localhost:3005";
+
+  try {
+    const response = await fetch(
+      `${jobServerUrl}/api/jobs/scheduler/remove-orphaned-schedules`,
+      { method: "POST", signal: AbortSignal.timeout(10000) },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    // Non-critical: the job server also does this when it starts
+    console.warn("Failed to remove the schedules of a deleted server:", error);
+  }
+};
+
+/**
  * Deletes a server and all its associated data
  * This will cascade delete all related users, libraries, activities, sessions, and items
  * Also cancels any queued jobs for the server
@@ -153,6 +174,9 @@ export const deleteServer = async ({
     await cancelServerJobs(serverId);
 
     await db.delete(servers).where(eq(servers.id, serverId));
+
+    // After the delete, so a server that could not be deleted keeps its schedules
+    await removeOrphanedSchedules();
 
     return {
       success: true,
