@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { requireAuth } from "@/lib/api-auth";
 import {
   globalSearch,
+  isSearchFilterType,
   type SearchResult,
   type SearchResults,
 } from "@/lib/db/search";
@@ -28,25 +29,6 @@ export type SearchIdsResponse = {
   writers: string[];
   total: number;
 };
-
-/**
- * Valid filter types for search
- */
-export type SearchFilterType =
-  | "all" // All types (default)
-  | "media" // All media items (movies, series, episodes, etc.)
-  | "movies" // Movies only
-  | "series" // TV series only
-  | "episodes" // Episodes only
-  | "audio" // Audio/music only
-  | "people" // All people (actors, directors, writers)
-  | "actors" // Actors only
-  | "directors" // Directors only
-  | "writers" // Writers only
-  | "users" // Jellyfin users
-  | "watchlists" // Watchlists
-  | "activities" // Activities
-  | "sessions"; // Sessions/history
 
 const emptyIdsResponse: SearchIdsResponse = {
   movies: [],
@@ -148,121 +130,6 @@ function categorizePeople(actors: SearchResult[]): {
 }
 
 /**
- * Filter results based on type parameter
- */
-function filterResults(
-  results: SearchResults,
-  type: SearchFilterType,
-): SearchResults {
-  switch (type) {
-    case "all":
-      return results;
-
-    case "media":
-      return {
-        ...emptyFullResponse,
-        items: results.items,
-        total: results.items.length,
-      };
-
-    case "movies":
-      return {
-        ...emptyFullResponse,
-        items: results.items.filter((i) => i.subtype === "Movie"),
-        total: results.items.filter((i) => i.subtype === "Movie").length,
-      };
-
-    case "series":
-      return {
-        ...emptyFullResponse,
-        items: results.items.filter((i) => i.subtype === "Series"),
-        total: results.items.filter((i) => i.subtype === "Series").length,
-      };
-
-    case "episodes":
-      return {
-        ...emptyFullResponse,
-        items: results.items.filter((i) => i.subtype === "Episode"),
-        total: results.items.filter((i) => i.subtype === "Episode").length,
-      };
-
-    case "audio":
-      return {
-        ...emptyFullResponse,
-        items: results.items.filter((i) =>
-          ["Audio", "MusicAlbum", "MusicArtist", "MusicVideo"].includes(
-            i.subtype || "",
-          ),
-        ),
-        total: results.items.filter((i) =>
-          ["Audio", "MusicAlbum", "MusicArtist", "MusicVideo"].includes(
-            i.subtype || "",
-          ),
-        ).length,
-      };
-
-    case "people":
-      return {
-        ...emptyFullResponse,
-        actors: results.actors,
-        total: results.actors.length,
-      };
-
-    case "actors":
-      return {
-        ...emptyFullResponse,
-        actors: results.actors.filter((a) => a.subtype === "Actor"),
-        total: results.actors.filter((a) => a.subtype === "Actor").length,
-      };
-
-    case "directors":
-      return {
-        ...emptyFullResponse,
-        actors: results.actors.filter((a) => a.subtype === "Director"),
-        total: results.actors.filter((a) => a.subtype === "Director").length,
-      };
-
-    case "writers":
-      return {
-        ...emptyFullResponse,
-        actors: results.actors.filter((a) => a.subtype === "Writer"),
-        total: results.actors.filter((a) => a.subtype === "Writer").length,
-      };
-
-    case "users":
-      return {
-        ...emptyFullResponse,
-        users: results.users,
-        total: results.users.length,
-      };
-
-    case "watchlists":
-      return {
-        ...emptyFullResponse,
-        watchlists: results.watchlists,
-        total: results.watchlists.length,
-      };
-
-    case "activities":
-      return {
-        ...emptyFullResponse,
-        activities: results.activities,
-        total: results.activities.length,
-      };
-
-    case "sessions":
-      return {
-        ...emptyFullResponse,
-        sessions: results.sessions,
-        total: results.sessions.length,
-      };
-
-    default:
-      return results;
-  }
-}
-
-/**
  * GET /api/search
  * Global search across all entity types
  *
@@ -290,7 +157,8 @@ export async function GET(request: NextRequest) {
 
   const query = searchParams.get("q");
   const format = searchParams.get("format") || "full";
-  const type = (searchParams.get("type") || "all") as SearchFilterType;
+  const typeParam = searchParams.get("type");
+  const type = isSearchFilterType(typeParam) ? typeParam : "all";
 
   if (!query || query.trim() === "") {
     if (format === "ids") {
@@ -311,10 +179,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const limitParam = searchParams.get("limit");
-  const limit = limitParam
-    ? Math.min(100, Math.max(1, parseInt(limitParam, 10)))
-    : 10;
+  const requestedLimit = Number.parseInt(searchParams.get("limit") ?? "", 10);
+  const limit = Number.isNaN(requestedLimit)
+    ? 10
+    : Math.min(100, Math.max(1, requestedLimit));
 
   const viewerUserId = session.isAdmin ? undefined : session.id;
   const results = await globalSearch(
@@ -328,17 +196,15 @@ export async function GET(request: NextRequest) {
       activityLimit: limit,
       sessionLimit: limit,
       actorLimit: limit,
+      type,
     },
     viewerUserId,
   );
 
-  // Apply type filter
-  const filteredResults = filterResults(results, type);
-
   // Return IDs-only format for Jellyfin API integration
   if (format === "ids") {
-    const categorizedItems = categorizeItems(filteredResults.items);
-    const categorizedPeople = categorizePeople(filteredResults.actors);
+    const categorizedItems = categorizeItems(results.items);
+    const categorizedPeople = categorizePeople(results.actors);
 
     const idsResponse: SearchIdsResponse = {
       movies: categorizedItems.movies.slice(0, limit).map((i) => i.id),
@@ -349,11 +215,11 @@ export async function GET(request: NextRequest) {
       actors: categorizedPeople.actors.slice(0, limit).map((p) => p.id),
       directors: categorizedPeople.directors.slice(0, limit).map((p) => p.id),
       writers: categorizedPeople.writers.slice(0, limit).map((p) => p.id),
-      total: filteredResults.items.length + filteredResults.actors.length,
+      total: results.items.length + results.actors.length,
     };
     return jsonResponse({ data: idsResponse });
   }
 
   // Return full format (default)
-  return jsonResponse({ data: filteredResults });
+  return jsonResponse({ data: results });
 }
