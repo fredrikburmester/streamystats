@@ -750,11 +750,9 @@ export async function getTranscodingStatisticsOverTime(
   for (const row of reasonRows) {
     if (!row.date || !row.reason) continue;
     const dateKey = row.date;
-    if (!reasonsByDate.has(dateKey)) {
-      reasonsByDate.set(dateKey, {});
-    }
-    const reasons = reasonsByDate.get(dateKey)!;
+    const reasons = reasonsByDate.get(dateKey) ?? {};
     reasons[row.reason] = Number(row.count);
+    reasonsByDate.set(dateKey, reasons);
   }
 
   return dailyStats.map((row) => ({

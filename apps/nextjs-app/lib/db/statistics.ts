@@ -155,10 +155,9 @@ export async function getMostWatchedItems({
 
       // Also collect episodes by seriesId for series aggregation
       if (item.seriesId) {
-        if (!episodesBySeriesId.has(item.seriesId)) {
-          episodesBySeriesId.set(item.seriesId, []);
-        }
-        episodesBySeriesId.get(item.seriesId)!.push(item);
+        const episodes = episodesBySeriesId.get(item.seriesId) ?? [];
+        episodes.push(item);
+        episodesBySeriesId.set(item.seriesId, episodes);
       }
     }
   }

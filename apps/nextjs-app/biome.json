@@ -21,7 +21,7 @@
     "rules": {
       "style": {
         "useImportType": "warn",
-        "noNonNullAssertion": "off"
+        "noNonNullAssertion": "error"
       },
       "preset": "recommended",
       "correctness": {
