@@ -17,6 +17,7 @@ import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
+import { FormattedDate } from "@/components/FormattedDate";
 import {
   Command,
   CommandEmpty,
@@ -140,16 +141,10 @@ function SearchResultItem({
         {(result.type === "activity" || result.type === "session") &&
           result.metadata?.date && (
             <span className="text-[10px] text-muted-foreground">
-              {new Date(result.metadata.date).toLocaleDateString(undefined, {
-                weekday: "short",
-                year: "numeric",
-                month: "short",
-                day: "numeric",
-              })}{" "}
-              {new Date(result.metadata.date).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
+              <FormattedDate
+                date={result.metadata.date}
+                format="EEE, d MMM yyyy, HH:mm"
+              />
             </span>
           )}
       </div>
