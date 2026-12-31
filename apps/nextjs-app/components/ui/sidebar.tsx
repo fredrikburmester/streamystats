@@ -222,6 +222,13 @@ const Sidebar = React.forwardRef<
               } as React.CSSProperties
             }
             side={side}
+            onClick={(event) => {
+              // The layout stays mounted between pages, so nothing else closes
+              // the menu. Links in its dropdowns bubble up here too.
+              if (event.target instanceof Element && event.target.closest("a")) {
+                setOpenMobile(false);
+              }
+            }}
           >
             <SheetHeader className="sr-only">
               <SheetTitle>Sidebar</SheetTitle>
