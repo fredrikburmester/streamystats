@@ -8,7 +8,13 @@ mock.module("server-only", () => ({}));
 const { CHAT_PROVIDER_PRESETS, createChatModel } = await import("../providers");
 const { testChatConnection } = await import("../../db/server");
 
-const requests: { url: string; body: any }[] = [];
+type SentBody = {
+  model?: unknown;
+  reasoning_effort?: unknown;
+  tools?: unknown[];
+} & Record<string, unknown>;
+
+const requests: { url: string; body: SentBody }[] = [];
 let responses: Response[] = [];
 globalThis.fetch = (async (
   input: string | URL | Request,
@@ -63,7 +69,7 @@ assert.equal(await result.text, "Hi");
 assert.equal(requests[0].url, "https://api.openai.com/v1/chat/completions");
 assert.equal(requests[0].body.model, "gpt-6-luna");
 assert.equal(requests[0].body.reasoning_effort, "none");
-assert.equal(requests[0].body.tools.length, 1);
+assert.equal(requests[0].body.tools?.length, 1);
 assert.equal("temperature" in requests[0].body, false);
 assert.equal("max_tokens" in requests[0].body, false);
 
