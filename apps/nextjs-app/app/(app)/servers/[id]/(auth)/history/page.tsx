@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/history";
 import { getServer } from "@/lib/db/server";
 import { getUsers, getViewerUserId } from "@/lib/db/users";
+import { requirePageAdmin } from "@/lib/page-auth";
 import { HistoryTable } from "./HistoryTable";
 
 export default async function HistoryPage({
@@ -50,6 +51,7 @@ export default async function HistoryPage({
   if (!server) {
     redirect("/setup");
   }
+  await requirePageAdmin(server.id);
 
   const viewerUserId = await getViewerUserId();
 

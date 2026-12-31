@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 import { getServerLocations } from "@/lib/db/locations";
 import { getServer } from "@/lib/db/server";
+import { requirePageAdmin } from "@/lib/page-auth";
 
 export default async function MapPage({
   params,
@@ -28,6 +29,7 @@ export default async function MapPage({
   if (!server) {
     redirect("/");
   }
+  await requirePageAdmin(server.id);
 
   const locations = await getServerLocations(server.id, {
     userId,

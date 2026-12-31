@@ -4,6 +4,7 @@ import { MergeUsersManager } from "@/components/MergeUsersManager";
 import { PageTitle } from "@/components/PageTitle";
 import { getServer } from "@/lib/db/server";
 import { getUsersWithStats, isUserAdmin } from "@/lib/db/users";
+import { requirePageAdmin } from "@/lib/page-auth";
 import { UserTable } from "./UserTable";
 
 export default async function UsersPage({
@@ -17,6 +18,7 @@ export default async function UsersPage({
   if (!server) {
     redirect("/");
   }
+  await requirePageAdmin(server.id);
 
   const users = await getUsersWithStats({ serverId: server.id });
 

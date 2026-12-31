@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getActivities, getUniqueActivityTypes } from "@/lib/db/activities";
 import { getServer } from "@/lib/db/server";
 import { getUsers } from "@/lib/db/users";
+import { requirePageAdmin } from "@/lib/page-auth";
 import { ActivityLogTable } from "./ActivityLogTable";
 
 export default async function ActivitiesPage({
@@ -42,6 +43,7 @@ export default async function ActivitiesPage({
   if (!server) {
     redirect("/setup");
   }
+  await requirePageAdmin(server.id);
 
   const [users, activityTypes] = await Promise.all([
     getUsers({ serverId: server.id }),
