@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.23.9](https://github.com/fredrikburmester/streamystats/compare/v2.23.8...v2.23.9) (2026-12-31)
+
+
+### Bug Fixes
+
+* check access on pages with other people's data ([#705](https://github.com/fredrikburmester/streamystats/issues/705)) ([2930096](https://github.com/fredrikburmester/streamystats/commit/29300960b5b6c1305fece209da789111042fa116))
+* close the menu on phones when a link in it is tapped ([#704](https://github.com/fredrikburmester/streamystats/issues/704)) ([6de5248](https://github.com/fredrikburmester/streamystats/commit/6de5248f451d325d3976385fdb617ec765ffa3ed))
+
 ## [2.23.8](https://github.com/fredrikburmester/streamystats/compare/v2.23.7...v2.23.8) (2026-12-30)
 
 
