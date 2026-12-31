@@ -1,6 +1,6 @@
 {
   "name": "streamystats",
-  "version": "2.23.8",
+  "version": "2.23.9",
   "description": "Streamystats - Jellyfin analytics platform",
   "private": true,
   "engines": {
