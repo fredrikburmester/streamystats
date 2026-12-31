@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getServer } from "@/lib/db/server";
 import { getUserTasteProfile } from "@/lib/db/taste-profile";
 import { getUserById, getViewerUserId } from "@/lib/db/users";
+import { requirePageSelfOrAdmin } from "@/lib/page-auth";
 import { formatDuration } from "@/lib/utils";
 
 export default async function FingerprintPage({
@@ -27,6 +28,7 @@ export default async function FingerprintPage({
   if (!server) {
     redirect("/");
   }
+  await requirePageSelfOrAdmin({ serverId: server.id, userId });
 
   const user = await getUserById({ userId, serverId: server.id });
   if (!user) {

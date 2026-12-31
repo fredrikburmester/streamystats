@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/locations";
 import { getServer } from "@/lib/db/server";
 import { getUserById } from "@/lib/db/users";
+import { requirePageAdmin } from "@/lib/page-auth";
 import { localToUtc, utcToLocal } from "@/lib/timezone";
 import { UserSecurityContent } from "./UserSecurityContent";
 
@@ -26,6 +27,7 @@ export default async function UserSecurityPage({
   if (!server) {
     redirect("/");
   }
+  await requirePageAdmin(server.id);
 
   const user = await getUserById({ userId: userId, serverId: server.id });
   if (!user) {

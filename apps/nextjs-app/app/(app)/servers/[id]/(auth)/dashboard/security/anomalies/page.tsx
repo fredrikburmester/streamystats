@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { AnomalyFilterParams } from "@/lib/anomaly-filters";
 import { getServerAnomalies } from "@/lib/db/locations";
 import { getServer } from "@/lib/db/server";
+import { requirePageAdmin } from "@/lib/page-auth";
 import { AnomaliesContent } from "./AnomaliesContent";
 
 const PAGE_SIZE = 50;
@@ -28,6 +29,7 @@ export default async function AnomaliesPage({
   if (!server) {
     redirect("/");
   }
+  await requirePageAdmin(server.id);
 
   const currentPage = Math.max(1, Number(page) || 1);
   const offset = (currentPage - 1) * PAGE_SIZE;

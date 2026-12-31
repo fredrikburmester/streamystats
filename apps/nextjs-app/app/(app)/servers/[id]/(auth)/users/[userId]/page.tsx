@@ -24,6 +24,7 @@ import {
   getWatchTimePerWeekDayByType,
   isUserAdmin,
 } from "@/lib/db/users";
+import { requirePageSelfOrAdmin } from "@/lib/page-auth";
 import { getSession } from "@/lib/session";
 import { formatDuration } from "@/lib/utils";
 import { HistoryTable } from "../../history/HistoryTable";
@@ -71,6 +72,7 @@ export default async function User({
   if (!server) {
     redirect("/");
   }
+  await requirePageSelfOrAdmin({ serverId: server.id, userId });
 
   const user = await getUserById({ userId: userId, serverId: server.id });
   if (!user) {
