@@ -159,6 +159,7 @@ export async function getRecentlyAddedSeriesWithEpisodes(
         isNull(items.deletedAt),
         eq(items.type, "Series"),
         inArray(items.id, seriesIds),
+        libraryExclusion,
       ),
     );
 

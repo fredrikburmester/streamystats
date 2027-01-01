@@ -111,6 +111,7 @@ export default async function ItemDetailsPage({
           serverId: server.id,
           seriesId: itemId,
           includeDeleted: itemDetails.item.deletedAt !== null,
+          viewerUserId,
         })
       : [];
 

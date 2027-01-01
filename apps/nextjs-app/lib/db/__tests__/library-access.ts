@@ -26,7 +26,7 @@ import {
   watchlistItems,
   watchlists,
 } from "@streamystats/database";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { NextRequest } from "next/server";
 import type { SessionUser } from "@/lib/session";
@@ -55,7 +55,7 @@ const { login } = await import("@/lib/auth");
 const { getActorDetails } = await import("../actors");
 const { getStatisticsExclusions } = await import("../exclusions");
 const { getHistoryByFilters, getUserHistory } = await import("../history");
-const { getItemDetails } = await import("../items");
+const { getItemDetails, getSeasonsAndEpisodes } = await import("../items");
 const peopleStats = await import("../people-stats");
 const { globalSearch } = await import("../search");
 const { getSimilarSeries, getSimilarSeriesForItem } = await import(
@@ -624,6 +624,33 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
     };
     expect(await watchlist(limited)).toEqual(["Kids", "Shared"]);
     expect(await watchlist(unlisted)).toEqual([]);
+  });
+
+  test("a series lists only the episodes a user's item limits allow", async () => {
+    const isHiddenEpisode = and(
+      eq(userVisibleItems.userId, limited),
+      eq(userVisibleItems.itemId, id("episode-Kids-2")),
+    );
+    await db.delete(userVisibleItems).where(isHiddenEpisode);
+    const episodes = async (viewerUserId?: string) =>
+      (
+        await getSeasonsAndEpisodes({
+          serverId: server.id,
+          seriesId: id("show-Kids"),
+          viewerUserId,
+        })
+      ).flatMap((season) => season.episodes.map((episode) => episode.name));
+    try {
+      expect(await episodes(limited)).toEqual(["Kids episode 1"]);
+      expect(await episodes(unlisted)).toEqual([]);
+      expect(await episodes()).toEqual(["Kids episode 1", "Kids episode 2"]);
+    } finally {
+      await db.insert(userVisibleItems).values({
+        serverId: server.id,
+        userId: limited,
+        itemId: id("episode-Kids-2"),
+      });
+    }
   });
 
   test("a person's page lists only titles the viewer can open", async () => {

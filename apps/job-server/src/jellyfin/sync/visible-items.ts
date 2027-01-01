@@ -37,6 +37,19 @@ export function getItemLimits(
   return hasLimits && !policy.IsAdministrator ? limits : null;
 }
 
+function isLimitedUser({
+  serverId,
+  userId,
+}: {
+  serverId: number;
+  userId: string;
+}) {
+  return and(
+    eq(userItemLimits.serverId, serverId),
+    eq(userItemLimits.userId, userId)
+  );
+}
+
 /**
  * Records a user's limits. When they changed, the list of what the user may see
  * goes with the old ones: they see nothing until the next syncVisibleItems.
@@ -51,10 +64,7 @@ export async function saveItemLimits({
   policy: JellyfinUserPolicy | undefined;
 }): Promise<void> {
   const limits = getItemLimits(policy);
-  const isUser = and(
-    eq(userItemLimits.serverId, serverId),
-    eq(userItemLimits.userId, userId)
-  );
+  const isUser = isLimitedUser({ serverId, userId });
   const [saved] = await db
     .select({ limits: userItemLimits.limits })
     .from(userItemLimits)
@@ -83,7 +93,7 @@ export async function syncVisibleItems({
   force?: boolean;
 }): Promise<string[]> {
   const limitedUsers = await db
-    .select({ id: userItemLimits.userId })
+    .select({ id: userItemLimits.userId, limits: userItemLimits.limits })
     .from(userItemLimits)
     .where(
       and(
@@ -107,6 +117,7 @@ export async function syncVisibleItems({
       await replaceVisibleItems({
         serverId: server.id,
         userId: user.id,
+        limits: user.limits,
         itemIds,
       });
     } catch (error) {
@@ -115,6 +126,11 @@ export async function syncVisibleItems({
           error
         )}`
       );
+      // Try again at the next sync, not in an hour
+      await db
+        .update(userItemLimits)
+        .set({ itemsSyncedAt: null })
+        .where(isLimitedUser({ serverId: server.id, userId: user.id }));
       errors.push(`Visible items of user ${user.id}: ${formatError(error)}`);
     }
   }
@@ -124,13 +140,24 @@ export async function syncVisibleItems({
 async function replaceVisibleItems({
   serverId,
   userId,
+  limits,
   itemIds,
 }: {
   serverId: number;
   userId: string;
+  limits: UserItemLimits;
   itemIds: string[];
 }): Promise<void> {
   await db.transaction(async (tx) => {
+    // Another sync may have saved new limits while Jellyfin was listing under
+    // the old ones. This list is then out of date, and the next sync gets one.
+    const [current] = await tx
+      .select({ limits: userItemLimits.limits })
+      .from(userItemLimits)
+      .where(isLimitedUser({ serverId, userId }))
+      .for("update");
+    if (!isDeepStrictEqual(current?.limits, limits)) return;
+
     // Jellyfin no longer lists deleted items, but their plays stay in the
     // history of those who could see them
     await tx.delete(userVisibleItems).where(
@@ -171,11 +198,6 @@ async function replaceVisibleItems({
     await tx
       .update(userItemLimits)
       .set({ itemsSyncedAt: new Date() })
-      .where(
-        and(
-          eq(userItemLimits.serverId, serverId),
-          eq(userItemLimits.userId, userId)
-        )
-      );
+      .where(isLimitedUser({ serverId, userId }));
   });
 }

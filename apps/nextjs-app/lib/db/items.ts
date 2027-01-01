@@ -780,11 +780,15 @@ export const getSeasonsAndEpisodes = async ({
   serverId,
   seriesId,
   includeDeleted = false,
+  viewerUserId,
 }: {
   serverId: number;
   seriesId: string;
   includeDeleted?: boolean;
+  viewerUserId?: string;
 }): Promise<SeasonEpisode[]> => {
+  const { isViewerRestricted, itemLibraryExclusion } =
+    await getStatisticsExclusions(serverId, viewerUserId);
   const conditions: SQL[] = [
     eq(items.serverId, serverId),
     eq(items.type, "Episode"),
@@ -796,6 +800,11 @@ export const getSeasonsAndEpisodes = async ({
   // soft-deletes the old one, which would otherwise sit next to its
   // replacement in the season.
   if (!includeDeleted) conditions.push(isNull(items.deletedAt));
+  // An episode can have a rating of its own, and be hidden while its series
+  // isn't. As in getItemDetails, server exclusions alone don't apply here.
+  if (isViewerRestricted && itemLibraryExclusion) {
+    conditions.push(itemLibraryExclusion);
+  }
 
   const allEpisodes = await db
     .select(itemSummaryColumns)
@@ -1037,6 +1046,7 @@ export const getAlmostDoneSeries = async ({
         eq(items.serverId, serverIdNum),
         eq(items.type, "Series"),
         inArray(items.id, seriesIdsToFetch),
+        itemLibraryExclusion,
       ),
     );
 

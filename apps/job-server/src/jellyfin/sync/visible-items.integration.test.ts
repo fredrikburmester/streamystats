@@ -171,12 +171,30 @@ describe.skipIf(!testDatabaseUrl)("what a user with limits may see", () => {
     expect(await visible()).toEqual(["a"]);
   });
 
+  test("is not taken from a list made under older limits", async () => {
+    await save(policy);
+    const changing = {
+      getVisibleItemIds: async () => {
+        await save({ MaxParentalRating: 5 });
+        return ["a", "b", "c"];
+      },
+    };
+    await syncVisibleItems({ server, client: changing });
+    expect(await visible()).toEqual([]);
+    listing = ["a"];
+    await syncVisibleItems({ server, client });
+    expect(await visible()).toEqual(["a"]);
+  });
+
   test("stays as it was when Jellyfin fails, and keeps deleted titles", async () => {
     await save(policy);
     await syncVisibleItems({ server, client });
     listing = undefined;
     await syncVisibleItems({ server, client, force: true });
     expect(await visible()).toEqual(["a", "b"]);
+    // The next sync tries again, without waiting an hour
+    await syncVisibleItems({ server, client });
+    expect(requests).toBe(3);
 
     await db.update(items).set({ deletedAt: new Date() }).where(eq(items.id, "a"));
     listing = ["b"];
