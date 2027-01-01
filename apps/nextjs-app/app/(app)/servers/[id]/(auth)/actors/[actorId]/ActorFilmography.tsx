@@ -43,7 +43,7 @@ function FilmographyItem({
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors line-clamp-1">
+              <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors line-clamp-2 sm:line-clamp-1">
                 {item.name}
               </h3>
               {role && (
@@ -52,7 +52,10 @@ function FilmographyItem({
                 </p>
               )}
             </div>
-            <Badge variant="outline" className="flex-shrink-0 gap-1 text-xs">
+            <Badge
+              variant="outline"
+              className="flex-shrink-0 gap-1 text-xs max-sm:hidden"
+            >
               {item.type === "Series" ? (
                 <Tv className="w-3 h-3" />
               ) : (
@@ -62,7 +65,8 @@ function FilmographyItem({
             </Badge>
           </div>
 
-          <div className="flex flex-wrap gap-3 mt-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-muted-foreground">
+            <span className="sm:hidden">{item.type}</span>
             {item.productionYear && (
               <span className="flex items-center gap-1">
                 <Calendar className="w-3 h-3" />

@@ -222,7 +222,7 @@ export function AnomalyList({
   return (
     <>
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <CardTitle>Security Anomalies</CardTitle>
             <CardDescription>
@@ -247,7 +247,7 @@ export function AnomalyList({
         </CardHeader>
         <CardContent>
           <Table>
-            <TableHeader>
+            <TableHeader className="max-md:hidden">
               <TableRow>
                 <TableHead>Type</TableHead>
                 <TableHead>Severity</TableHead>
@@ -262,14 +262,34 @@ export function AnomalyList({
             <TableBody>
               {anomalies.map((anomaly) => (
                 <TableRow key={anomaly.id}>
-                  <TableCell>
-                    <AnomalyTypeBadge type={anomaly.anomalyType} />
+                  <TableCell className="max-md:w-full max-md:max-w-0 max-md:px-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AnomalyTypeBadge type={anomaly.anomalyType} />
+                      <span className="md:hidden">
+                        <AnomalySeverityBadge severity={anomaly.severity} />
+                      </span>
+                    </div>
+                    <div className="mt-2 space-y-1 text-sm md:hidden">
+                      {showUserColumn && (
+                        <p className="truncate font-medium">
+                          {anomaly.userName || anomaly.userId || "Unknown"}
+                        </p>
+                      )}
+                      <p>{anomaly.details.description}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDistanceToNow(new Date(anomaly.createdAt), {
+                          addSuffix: true,
+                        })}
+                        {" • "}
+                        {anomaly.resolved ? "Resolved" : "Open"}
+                      </p>
+                    </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:hidden">
                     <AnomalySeverityBadge severity={anomaly.severity} />
                   </TableCell>
                   {showUserColumn && (
-                    <TableCell>
+                    <TableCell className="max-md:hidden">
                       {anomaly.userId && serverId ? (
                         <Link
                           href={`/servers/${serverId}/users/${anomaly.userId}/security`}
@@ -282,7 +302,7 @@ export function AnomalyList({
                       )}
                     </TableCell>
                   )}
-                  <TableCell className="max-w-[300px]">
+                  <TableCell className="max-w-[300px] max-md:hidden">
                     <p className="text-sm truncate">
                       {anomaly.details.description}
                     </p>
@@ -292,7 +312,7 @@ export function AnomalyList({
                       </p>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:hidden">
                     {anomaly.details.currentLocation ? (
                       <div className="flex items-center gap-1 text-sm">
                         <MapPin className="h-3 w-3" />
@@ -304,12 +324,12 @@ export function AnomalyList({
                       "-"
                     )}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="text-sm text-muted-foreground max-md:hidden">
                     {formatDistanceToNow(new Date(anomaly.createdAt), {
                       addSuffix: true,
                     })}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:hidden">
                     {anomaly.resolved ? (
                       <span className="flex items-center gap-1 text-sm text-green-600">
                         <CheckCircle2 className="h-4 w-4" />
@@ -322,11 +342,12 @@ export function AnomalyList({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:px-0 max-md:align-top">
                     <div className="flex items-center gap-1">
                       <Button
                         variant="ghost"
                         size="icon"
+                        className="max-md:hidden"
                         onClick={() => openDetails(anomaly)}
                         title="View details"
                       >

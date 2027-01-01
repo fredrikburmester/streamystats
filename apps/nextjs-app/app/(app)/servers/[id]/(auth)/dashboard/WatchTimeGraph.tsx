@@ -346,7 +346,7 @@ export function WatchTimeGraph({ data, startDate, endDate }: Props) {
 
   return (
     <Card>
-      <CardHeader className="flex md:items-center gap-2 space-y-0 border-b py-5 sm:flex-row p-4 md:p-6">
+      <CardHeader className="flex flex-col gap-3 md:items-center md:gap-2 space-y-0 border-b py-5 md:flex-row p-4 md:p-6">
         <div className="grid flex-1 gap-1">
           <CardTitle>{title}</CardTitle>
           <CardDescription>
@@ -359,7 +359,7 @@ export function WatchTimeGraph({ data, startDate, endDate }: Props) {
           disabled={isLoading}
         >
           <SelectTrigger
-            className="w-[160px]"
+            className="w-full md:w-[160px]"
             aria-label="Select aggregation period"
           >
             <SelectValue placeholder="Period" />
@@ -371,7 +371,7 @@ export function WatchTimeGraph({ data, startDate, endDate }: Props) {
             <SelectItem value="year">Year</SelectItem>
           </SelectContent>
         </Select>
-        <div className="mr-4">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 md:mr-4 md:block">
           {Object.entries(chartConfig).map(([key, config]) => (
             <div key={key} className="flex items-center gap-2">
               <div

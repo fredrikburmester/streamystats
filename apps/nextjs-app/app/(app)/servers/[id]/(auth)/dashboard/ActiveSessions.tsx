@@ -175,13 +175,13 @@ export function ActiveSessions({ server }: { server: ServerPublic }) {
                     <div className="flex-1 flex flex-col gap-2 min-w-0">
                       {/* Top row: title, tag, duration */}
                       <div className="flex flex-wrap items-center gap-2 min-w-0 sm:flex-nowrap sm:justify-between">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 max-sm:flex-wrap">
                           {session.isPaused ? (
                             <Pause className="h-4 w-4 min-h-4 min-w-4 text-amber-500" />
                           ) : (
                             <Play className="h-4 w-4 min-h-4 min-w-4 text-green-500" />
                           )}
-                          <h3 className="font-semibold text-lg truncate">
+                          <h3 className="min-w-0 font-semibold text-lg max-sm:basis-[calc(100%-1.5rem)] max-sm:line-clamp-2 sm:truncate">
                             {session.item?.name || "Unknown"}
                           </h3>
                           <MediaTypeBadge type={session.item?.type} />
@@ -242,7 +242,7 @@ export function ActiveSessions({ server }: { server: ServerPublic }) {
                             </TooltipTrigger>
                             <TooltipContent>Device</TooltipContent>
                           </Tooltip>
-                          <span className="mx-1">•</span>
+                          <span className="mx-1 max-sm:hidden">•</span>
                           {/* Client */}
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -253,7 +253,7 @@ export function ActiveSessions({ server }: { server: ServerPublic }) {
                             </TooltipTrigger>
                             <TooltipContent>Client</TooltipContent>
                           </Tooltip>
-                          <span className="mx-1">•</span>
+                          <span className="mx-1 max-sm:hidden">•</span>
                           {/* Video */}
                           <Tooltip>
                             <TooltipTrigger asChild>

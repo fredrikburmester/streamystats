@@ -58,7 +58,7 @@ export const ClientsPerDeviceCard = ({ data }: ClientsPerDeviceCardProps) => {
             <TableHeader>
               <TableRow>
                 <TableHead>Device</TableHead>
-                <TableHead>Client</TableHead>
+                <TableHead className="max-md:hidden">Client</TableHead>
                 <TableHead className="text-right">Sessions</TableHead>
                 <TableHead className="text-right">Watch Time</TableHead>
               </TableRow>
@@ -66,14 +66,19 @@ export const ClientsPerDeviceCard = ({ data }: ClientsPerDeviceCardProps) => {
             <TableBody>
               {clientsPerDevice.map((item, index) => (
                 <TableRow key={`${item.deviceId}-${item.clientName}-${index}`}>
-                  <TableCell className="font-medium">
+                  <TableCell className="font-medium [overflow-wrap:anywhere]">
                     {item.deviceName || "Unknown Device"}
+                    <p className="text-xs font-normal text-muted-foreground md:hidden">
+                      {item.clientName || "Unknown"}
+                    </p>
                   </TableCell>
-                  <TableCell>{item.clientName || "Unknown"}</TableCell>
+                  <TableCell className="max-md:hidden">
+                    {item.clientName || "Unknown"}
+                  </TableCell>
                   <TableCell className="text-right">
                     {item.sessionCount.toLocaleString()}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right whitespace-nowrap">
                     {formatDuration(
                       Math.floor(item.totalWatchTime / 60),
                       "minutes",

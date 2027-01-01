@@ -52,7 +52,7 @@ export function ItemHeader({
 
   return (
     <Card className={isDeleted ? "border-destructive/50" : undefined}>
-      <CardContent className="p-6 relative">
+      <CardContent className="p-6 relative max-lg:flex max-lg:flex-col">
         {isDeleted && (
           <div className="absolute top-0 left-0 right-0 bg-destructive/10 border-b border-destructive/30 px-4 py-2 flex items-center gap-2 rounded-t-lg">
             <Trash2 className="w-4 h-4 text-destructive" />
@@ -63,7 +63,7 @@ export function ItemHeader({
         )}
 
         <div
-          className={`absolute ${isDeleted ? "top-14" : "top-4"} right-4 z-10 flex gap-2`}
+          className={`z-10 flex flex-wrap gap-2 max-lg:order-last max-lg:mt-6 max-sm:*:flex-1 lg:absolute lg:right-4 ${isDeleted ? "lg:top-14" : "lg:top-4"}`}
         >
           {!isDeleted && (
             <>

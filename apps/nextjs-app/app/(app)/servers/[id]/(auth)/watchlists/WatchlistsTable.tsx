@@ -30,6 +30,8 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { FormattedDate } from "@/components/FormattedDate";
 import JellyfinAvatar from "@/components/JellyfinAvatar";
+import { phoneCellClass } from "@/components/phone-table";
+import { TableSortMenu } from "@/components/TableSortMenu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -327,6 +329,12 @@ function WatchlistRowActions({
   );
 }
 
+const SORT_OPTIONS = [
+  { id: "name", label: "Name" },
+  { id: "itemCount", label: "Items" },
+  { id: "createdAt", label: "Created" },
+];
+
 interface WatchlistsTableProps {
   watchlists: WatchlistWithItemCount[];
   serverId: number;
@@ -345,6 +353,7 @@ export function WatchlistsTable({
   const columns: ColumnDef<typeof features, WatchlistWithItemCount>[] = [
     {
       accessorKey: "name",
+      enableHiding: false,
       header: ({ column }) => {
         return (
           <Button variant="ghost" onClick={column.getToggleSortingHandler()}>
@@ -394,6 +403,11 @@ export function WatchlistsTable({
                   {watchlist.description}
                 </div>
               )}
+              <div className="truncate text-xs text-muted-foreground md:hidden">
+                {watchlist.itemCount}{" "}
+                {watchlist.itemCount === 1 ? "item" : "items"}
+                {watchlist.allowedItemType && ` • ${watchlist.allowedItemType}`}
+              </div>
             </Link>
           </div>
         );
@@ -519,13 +533,20 @@ export function WatchlistsTable({
       {},
     );
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data: watchlists,
     columns,
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
-    state: { sorting, columnVisibility },
+    state: { sorting, columnVisibility: shownColumns },
     initialState: { pagination: { pageIndex: 0, pageSize: 20 } },
   });
 
@@ -559,10 +580,19 @@ export function WatchlistsTable({
 
   return (
     <div className="w-full">
-      <div className="flex items-center pb-4">
+      <div className="flex items-center justify-end pb-4 *:flex-none">
+        <TableSortMenu
+          options={SORT_OPTIONS}
+          sortBy={sorting[0]?.id}
+          descending={sorting[0]?.desc}
+          onSort={(id) => {
+            const column = table.getColumn(id);
+            column?.toggleSorting(column.getIsSorted() === "asc");
+          }}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="ml-auto">
+            <Button variant="outline" className="ml-auto hidden md:inline-flex">
               Columns <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -591,7 +621,7 @@ export function WatchlistsTable({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="max-md:hidden">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
@@ -617,7 +647,14 @@ export function WatchlistsTable({
                     className="cursor-pointer"
                   >
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
+                      <TableCell
+                        key={cell.id}
+                        className={phoneCellClass({
+                          columnId: cell.column.id,
+                          main: "name",
+                          keep: ["actions"],
+                        })}
+                      >
                         {flexRender(
                           cell.column.columnDef.cell,
                           cell.getContext(),

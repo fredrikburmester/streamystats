@@ -57,12 +57,12 @@ export function WatchtimeTopUsersTable({
                   <TableCell>
                     <Link
                       href={`/servers/${server.id}/users/${user.userId}`}
-                      className="transition-colors duration-200 hover:text-primary"
+                      className="[overflow-wrap:anywhere] transition-colors duration-200 hover:text-primary"
                     >
                       {user.userName}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right whitespace-nowrap">
                     {formatDuration(user.totalWatchTime)}
                   </TableCell>
                 </TableRow>

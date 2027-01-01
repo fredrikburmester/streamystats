@@ -138,7 +138,7 @@ export function ClientFilters({
 
   return (
     <div className="flex flex-col gap-4 mb-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Popover
             open={datePickerOpen}
@@ -204,7 +204,7 @@ export function ClientFilters({
           )}
         </div>
 
-        <div className="flex gap-2 sm:justify-end">
+        <div className="flex flex-wrap gap-2 lg:justify-end">
           <Button
             type="button"
             variant="secondary"

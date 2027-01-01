@@ -519,7 +519,7 @@ export function EmbeddingsManager({ server }: { server: ServerPublic }) {
 
             <Progress value={progress?.percentage ?? 0} className="h-2" />
 
-            <div className="flex gap-2 mt-4">
+            <div className="flex flex-wrap gap-2 mt-4">
               <Button
                 type="button"
                 onClick={handleStartEmbedding}

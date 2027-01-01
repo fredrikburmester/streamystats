@@ -174,7 +174,7 @@ export function PeopleSyncManager({ serverId }: PeopleSyncManagerProps) {
             <TableRow>
               <TableHead>Total</TableHead>
               <TableHead>Synced</TableHead>
-              <TableHead>Remaining</TableHead>
+              <TableHead className="max-md:hidden">Remaining</TableHead>
               <TableHead>Progress</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
@@ -187,12 +187,15 @@ export function PeopleSyncManager({ serverId }: PeopleSyncManagerProps) {
               <TableCell className="font-medium text-green-600 dark:text-green-500">
                 {data.synced.toLocaleString()}
               </TableCell>
-              <TableCell className="font-medium text-amber-600 dark:text-amber-500">
+              <TableCell className="font-medium text-amber-600 dark:text-amber-500 max-md:hidden">
                 {data.remaining.toLocaleString()}
               </TableCell>
               <TableCell>
                 <div className="flex items-center gap-2">
-                  <Progress value={data.progress} className="w-16 h-2" />
+                  <Progress
+                    value={data.progress}
+                    className="w-16 h-2 max-md:hidden"
+                  />
                   <span className="font-medium">{data.progress}%</span>
                 </div>
               </TableCell>

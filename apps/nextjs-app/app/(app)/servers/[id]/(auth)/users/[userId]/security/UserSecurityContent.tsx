@@ -71,7 +71,7 @@ export function UserSecurityContent({
 
   return (
     <Tabs defaultValue="overview" className="space-y-6">
-      <TabsList>
+      <TabsList className="grid h-auto w-full grid-cols-2 sm:inline-flex sm:h-10 sm:w-auto">
         <TabsTrigger value="overview">Overview</TabsTrigger>
         <TabsTrigger value="map">Location Map</TabsTrigger>
         <TabsTrigger value="history">Location History</TabsTrigger>

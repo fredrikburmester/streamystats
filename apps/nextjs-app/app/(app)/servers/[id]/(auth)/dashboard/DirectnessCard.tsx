@@ -68,7 +68,7 @@ export const DirectnessCard = ({ data }: DirectnessCardProps) => {
       <CardContent className="flex-1 pb-0">
         <ChartContainer
           config={directnessConfig}
-          className="mx-auto aspect-square max-h-[250px]"
+          className="mx-auto aspect-square w-full max-w-[250px]"
         >
           <PieChart>
             <ChartTooltip

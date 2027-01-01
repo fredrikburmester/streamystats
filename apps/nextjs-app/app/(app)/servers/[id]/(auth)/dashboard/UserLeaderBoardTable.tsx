@@ -81,7 +81,7 @@ export const UserLeaderboardTable = ({
                   key={`${index}-${user.id}`}
                   className="transition-colors duration-200 hover:bg-accent/60 group"
                 >
-                  <TableCell className="font-medium">
+                  <TableCell className="font-medium whitespace-nowrap">
                     {index === 0 ? (
                       <span className="text-yellow-500 font-bold">🥇 1</span>
                     ) : index === 1 ? (
@@ -102,13 +102,13 @@ export const UserLeaderboardTable = ({
                         server={server}
                         className="h-6 w-6 transition-transform duration-200"
                       />
-                      <span className="transition-colors duration-200 group-hover:text-primary">
+                      <span className="[overflow-wrap:anywhere] transition-colors duration-200 group-hover:text-primary">
                         {user.name}
                       </span>
                     </Link>
                   </TableCell>
-                  <TableCell className="text-right flex items-center justify-end gap-1">
-                    <Clock className="h-4 w-4 text-muted-foreground" />
+                  <TableCell className="text-right whitespace-nowrap">
+                    <Clock className="mr-1 inline h-4 w-4 text-muted-foreground max-md:hidden" />
                     <span>{formatDuration(totalWatchTime[user.id] ?? 0)}</span>
                   </TableCell>
                 </TableRow>

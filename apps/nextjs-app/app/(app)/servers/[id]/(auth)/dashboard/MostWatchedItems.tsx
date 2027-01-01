@@ -96,7 +96,7 @@ export const MostWatchedItems: React.FC<Props> = ({ data, server }) => {
             </div>
             <div className="flex-1 overflow-hidden">
               <div className="flex flex-row items-center justify-between space-y-0 py-1 px-2 relative">
-                <div className="text-sm">
+                <div className="min-w-0 text-sm">
                   {item.type === "Episode" && (
                     <div className="flex gap-0.5 flex-col">
                       <p className="text-xs text-neutral-500 font-normal truncate">

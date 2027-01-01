@@ -13,6 +13,7 @@ import {
 } from "react-day-picker";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 function Calendar({
@@ -23,14 +24,18 @@ function Calendar({
   buttonVariant = "ghost",
   formatters,
   components,
+  numberOfMonths,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>["variant"];
 }) {
   const defaultClassNames = getDefaultClassNames();
+  const isMobile = useIsMobile();
 
   return (
     <DayPicker
+      // Months stack on phones, where two push what is below them off the screen
+      numberOfMonths={isMobile ? 1 : numberOfMonths}
       showOutsideDays={showOutsideDays}
       className={cn(
         "bg-background group/calendar p-3 [--cell-size:2rem] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent",

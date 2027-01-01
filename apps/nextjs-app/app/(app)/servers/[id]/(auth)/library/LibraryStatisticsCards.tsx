@@ -67,9 +67,11 @@ const LibraryStatCard: React.FC<{
   const isMovieLibrary = stats.libraryType === "movies";
 
   return (
-    <Card className={`flex flex-col border-l-4 ${config.borderColor}`}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-base font-semibold">
+    <Card
+      className={`flex flex-col gap-3 py-4 sm:gap-6 sm:py-6 ${config.borderColor}`}
+    >
+      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0 px-4 sm:px-6 sm:pb-2">
+        <CardTitle className="min-w-0 text-base leading-tight font-semibold break-words">
           <Link
             href={`/servers/${serverId}/library?libraries=${stats.libraryId}#library-items`}
             className="hover:text-primary hover:underline underline-offset-2 transition-colors"
@@ -78,7 +80,7 @@ const LibraryStatCard: React.FC<{
           </Link>
         </CardTitle>
         <div
-          className={`flex items-center gap-2 px-2 py-1 rounded-full ${config.bgColor}`}
+          className={`flex shrink-0 items-center gap-2 px-2 py-1 rounded-full ${config.bgColor}`}
         >
           <Icon className={`h-4 w-4 ${config.color}`} />
           <span className={`text-xs font-medium capitalize ${config.color}`}>
@@ -86,7 +88,7 @@ const LibraryStatCard: React.FC<{
           </span>
         </div>
       </CardHeader>
-      <CardContent className="flex-1 space-y-3">
+      <CardContent className="flex-1 space-y-3 px-4 sm:px-6">
         {/* Row 1: Total Time + Total Files */}
         <div className="grid grid-cols-2 gap-4">
           <StatItem
@@ -242,7 +244,7 @@ export const LibraryStatisticsCards: React.FC<Props> = ({
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {data.map((stats) => (
         <LibraryStatCard
           key={stats.libraryId}
