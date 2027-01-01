@@ -7,7 +7,9 @@ import {
   libraries,
   servers,
   sessions,
+  userItemLimits,
   users,
+  userVisibleItems,
 } from "@streamystats/database";
 import type { AnyColumn } from "drizzle-orm";
 import { and, eq, inArray, not, notInArray, type SQL, sql } from "drizzle-orm";
@@ -46,45 +48,67 @@ const readExclusionSettings = cache(async function readExclusionSettings(
   };
 });
 
-/**
- * Get the library IDs a user is allowed to access, or null if unrestricted.
- * Returns null when the user has EnableAllFolders=true or is an admin.
- * A user who isn't in the database yet gets no libraries: what they may see is
- * unknown until they're synced. Admins and API keys never get here, since
- * callers leave the user out for them.
- * Returns the intersection of user's enabledFolders minus server exclusions otherwise.
- */
-async function getUserAllowedLibraryIds(
-  serverId: number | string,
-  userId: string,
-): Promise<string[] | null> {
-  return readUserAllowedLibraryIds(Number(serverId), userId);
+interface ViewerAccess {
+  /** The libraries a user can open, or null for all of them */
+  allowedLibraryIds: string[] | null;
+  /** Whether Jellyfin hides single items from them, by age rating or tag */
+  hasItemLimits: boolean;
 }
 
-const readUserAllowedLibraryIds = cache(
-  async function readUserAllowedLibraryIds(
-    id: number,
-    userId: string,
-  ): Promise<string[] | null> {
-    const user = await db.query.users.findFirst({
-      where: and(eq(users.id, userId), eq(users.serverId, id)),
-      columns: {
-        enableAllFolders: true,
-        enabledFolders: true,
-        isAdministrator: true,
-      },
-    });
+const UNRESTRICTED: ViewerAccess = {
+  allowedLibraryIds: null,
+  hasItemLimits: false,
+};
 
-    if (!user) {
-      return [];
-    }
-    if (user.isAdministrator || user.enableAllFolders) {
-      return null;
-    }
+/**
+ * What a user is allowed to see in Jellyfin. A user who isn't in the database
+ * yet gets no libraries: what they may see is unknown until they're synced.
+ * Admins and API keys never get here, since callers leave the user out for them.
+ */
+const readViewerAccess = cache(async function readViewerAccess(
+  id: number,
+  userId: string,
+): Promise<ViewerAccess> {
+  const [user] = await db
+    .select({
+      enableAllFolders: users.enableAllFolders,
+      enabledFolders: users.enabledFolders,
+      isAdministrator: users.isAdministrator,
+      limitedUserId: userItemLimits.userId,
+    })
+    .from(users)
+    .leftJoin(
+      userItemLimits,
+      and(
+        eq(userItemLimits.serverId, users.serverId),
+        eq(userItemLimits.userId, users.id),
+      ),
+    )
+    .where(and(eq(users.id, userId), eq(users.serverId, id)))
+    .limit(1);
 
-    return user.enabledFolders ?? [];
-  },
-);
+  if (!user) {
+    return { allowedLibraryIds: [], hasItemLimits: false };
+  }
+  if (user.isAdministrator) {
+    return UNRESTRICTED;
+  }
+
+  return {
+    allowedLibraryIds: user.enableAllFolders
+      ? null
+      : (user.enabledFolders ?? []),
+    hasItemLimits: user.limitedUserId !== null,
+  };
+});
+
+/**
+ * Keep the rows of the 'items' table that Jellyfin shows a user with limits on
+ * single items. The job server keeps the list; until it has one, nothing passes.
+ */
+function buildVisibleItemCondition(userId: string): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${userVisibleItems} WHERE ${userVisibleItems.serverId} = ${items.serverId} AND ${userVisibleItems.userId} = ${userId} AND ${userVisibleItems.itemId} = ${items.id})`;
+}
 
 /**
  * Build the library condition for rows of the 'items' table. An item can be in
@@ -106,17 +130,18 @@ export function buildItemLibraryCondition(
 /**
  * Unified helper to get all exclusion filters for statistics queries.
  * When userId is provided and the user has folder restrictions, library filters
- * switch from blocklist (notInArray) to allowlist (inArray) mode.
+ * switch from blocklist (notInArray) to allowlist (inArray) mode. The items
+ * filter also leaves out what the user's age rating and tag limits hide.
  */
 export async function getStatisticsExclusions(
   serverId: number | string,
   userId?: string,
 ) {
-  const [settings, allowedLibraryIds] = await Promise.all([
+  const [settings, { allowedLibraryIds, hasItemLimits }] = await Promise.all([
     getExclusionSettings(serverId),
     userId === undefined
-      ? Promise.resolve(null)
-      : getUserAllowedLibraryIds(serverId, userId),
+      ? UNRESTRICTED
+      : readViewerAccess(Number(serverId), userId),
   ]);
   const { excludedUserIds, excludedLibraryIds } = settings;
 
@@ -145,8 +170,17 @@ export async function getStatisticsExclusions(
       : undefined;
   };
 
+  const visibleItemCondition =
+    hasItemLimits && userId !== undefined
+      ? buildVisibleItemCondition(userId)
+      : undefined;
+
   return {
     ...settings,
+
+    // Whether the viewer may see less than the whole server. Server exclusions
+    // alone don't count.
+    isViewerRestricted: useAllowlist || hasItemLimits,
 
     // The effective allowed library IDs (null = no user restriction)
     allowedLibraryIds: effectiveAllowedIds,
@@ -154,7 +188,7 @@ export async function getStatisticsExclusions(
     // Boolean flags for easy checking
     hasUserExclusions,
     hasLibraryExclusions,
-    requiresItemsJoin: hasLibraryExclusions,
+    requiresItemsJoin: hasLibraryExclusions || hasItemLimits,
 
     // Pre-built SQL conditions for common tables
 
@@ -164,7 +198,10 @@ export async function getStatisticsExclusions(
       : undefined,
 
     // For queries involving 'items' table (either direct or joined)
-    itemLibraryExclusion: buildItemLibraryCondition(buildLibraryCondition),
+    itemLibraryExclusion: and(
+      buildItemLibraryCondition(buildLibraryCondition),
+      visibleItemCondition,
+    ),
 
     // For 'users' table queries
     usersTableExclusion: hasUserExclusions

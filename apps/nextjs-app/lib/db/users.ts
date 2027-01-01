@@ -1,6 +1,14 @@
 import "server-only";
 
-import { db, items, sessions, type User, users } from "@streamystats/database";
+import {
+  db,
+  type ItemLimitsPolicy,
+  items,
+  saveItemLimits,
+  sessions,
+  type User,
+  users,
+} from "@streamystats/database";
 import {
   and,
   eq,
@@ -78,7 +86,7 @@ export const getUsers = async ({
 export interface SignedInJellyfinUser {
   Id: string;
   Name: string;
-  Policy: {
+  Policy: ItemLimitsPolicy & {
     IsAdministrator: boolean;
     EnableAllFolders?: boolean;
     EnabledFolders?: string[];
@@ -88,7 +96,9 @@ export interface SignedInJellyfinUser {
 /**
  * Store someone who signs in before the user sync has seen them. Without it a
  * new user has no known libraries, so every list would be empty, and some
- * cached that way for an hour. The sync fills in the rest and keeps it current.
+ * cached that way for a while. The sync fills in the rest and keeps it current.
+ * Limits on single items are stored with them: without a record of any, a user
+ * counts as having none.
  */
 export const addUserOnSignIn = async ({
   serverId,
@@ -97,17 +107,25 @@ export const addUserOnSignIn = async ({
   serverId: number;
   user: SignedInJellyfinUser;
 }): Promise<void> => {
-  await db
-    .insert(users)
-    .values({
-      id: user.Id,
-      name: user.Name,
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(users)
+      .values({
+        id: user.Id,
+        name: user.Name,
+        serverId,
+        isAdministrator: user.Policy.IsAdministrator,
+        enableAllFolders: user.Policy.EnableAllFolders ?? false,
+        enabledFolders: user.Policy.EnabledFolders ?? [],
+      })
+      .onConflictDoNothing();
+    await saveItemLimits({
+      tx,
       serverId,
-      isAdministrator: user.Policy.IsAdministrator,
-      enableAllFolders: user.Policy.EnableAllFolders ?? false,
-      enabledFolders: user.Policy.EnabledFolders ?? [],
-    })
-    .onConflictDoNothing();
+      userId: user.Id,
+      policy: user.Policy,
+    });
+  });
 };
 
 export interface WatchTimePerWeekDay {

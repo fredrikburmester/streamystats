@@ -1,5 +1,6 @@
 import { Server } from "@streamystats/database";
 import { syncUsers, UserSyncOptions, UserSyncData } from "./users";
+import { syncVisibleItems } from "./visible-items";
 import {
   syncLibraries,
   LibrarySyncOptions,
@@ -201,6 +202,8 @@ export async function performFullSync(
     } else if (itemsResult.status === "partial") {
       errors.push(...itemsResult.errors.map((e) => `Items: ${e}`));
     }
+    // The user sync above ran before new items had a row
+    errors.push(...(await syncVisibleItems({ server, force: true })));
     console.info(
       formatSyncLogLine("full-sync", {
         server: server.name,

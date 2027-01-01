@@ -24,6 +24,7 @@ import { getActiveHolidays, type Holiday } from "../holidays";
 import { getItemEmbeddingComparison } from "./embedding-comparison";
 import { getStatisticsExclusions } from "./exclusions";
 import { getMe } from "./users";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 export interface SeasonalRecommendationItem {
   id: string;
@@ -86,6 +87,7 @@ async function getSeasonalRecommendationsCached(
 ): Promise<SeasonalRecommendationResult | null> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("days");
 
   // Get server's disabled holidays and exclusion settings

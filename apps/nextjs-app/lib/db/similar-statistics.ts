@@ -24,6 +24,7 @@ import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { getItemEmbeddingComparison } from "./embedding-comparison";
 import { getStatisticsExclusions } from "./exclusions";
 import { getMe } from "./users";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 const debugLog = (..._args: unknown[]) => {};
 
@@ -131,6 +132,7 @@ async function getRecommendations(
 ): Promise<RecommendationItem[]> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
   cacheTag(
     `recommendations-${serverIdNum}`,
@@ -591,6 +593,7 @@ export const getSimilarItemsForItem = async (
 ): Promise<RecommendationItem[]> => {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
   cacheTag(`recommendations-${serverId}`, `recommendations-item-${itemId}`);
 

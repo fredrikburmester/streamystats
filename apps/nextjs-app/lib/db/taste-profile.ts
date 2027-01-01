@@ -6,6 +6,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
 import { isBetterDisplayName, normalizeGenre } from "./genres";
 import { genresOrSeriesGenres } from "./item-genres";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 export interface TasteProfile {
   userId: string;
@@ -111,6 +112,7 @@ export async function getUserTasteProfile(
 ): Promise<TasteProfile> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("days");
 
   // Get total watch time from ALL sessions (not just ones with embeddings)

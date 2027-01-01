@@ -73,9 +73,9 @@ async function getItemAccessCondition(
   serverId: number,
   viewerUserId: string | undefined,
 ): Promise<SQL | undefined> {
-  const { allowedLibraryIds, itemLibraryExclusion } =
+  const { isViewerRestricted, itemLibraryExclusion } =
     await getStatisticsExclusions(serverId, viewerUserId);
-  return allowedLibraryIds === null ? undefined : itemLibraryExclusion;
+  return isViewerRestricted ? itemLibraryExclusion : undefined;
 }
 
 function countWatchlistItems(itemAccess: SQL | undefined) {

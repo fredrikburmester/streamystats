@@ -17,6 +17,7 @@ import {
 import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
 import { getUsers } from "./users";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 // Helper for cosine similarity in memory
 function cosineSimilarity(vecA: number[], vecB: number[]): number {
@@ -302,6 +303,7 @@ export async function getSimilarUsers(
 ): Promise<UserSimilarityResult> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("days");
 
   const serverIdNum = Number(serverId);

@@ -146,7 +146,7 @@ Sync status tracked on `servers` table: `syncStatus` (pending/syncing/completed/
 
 **Analytics tables**: `activities` (server events), `activityLocations` (geolocated IPs), `userFingerprints` (behavioral patterns), `anomalyEvents` (suspicious activity flags with severity/resolution).
 
-**Feature tables**: `watchlists` + `watchlistItems` (user-created media lists), `hiddenRecommendations`, `people` + `itemPeople` (cast/crew relationships), `itemLibraries` (every library an item is in, kept by the item sync; `items.libraryId` holds only one of them).
+**Feature tables**: `watchlists` + `watchlistItems` (user-created media lists), `hiddenRecommendations`, `people` + `itemPeople` (cast/crew relationships), `itemLibraries` (every library an item is in, kept by the item sync; `items.libraryId` holds only one of them), `userItemLimits` + `userVisibleItems` (what Jellyfin shows users with limits on single items).
 
 **System tables**: `jobResults` (execution log), `serverJobConfigurations` (per-server cron overrides), `activeSessions` (durable snapshot of current playback), `activityLogCursors` (pagination state).
 
@@ -204,7 +204,7 @@ Additional helpers in `lib/db/exclusions.ts`: `buildUserExclusionCondition(ids)`
 
 A library removed from Jellyfin keeps its row while items with history refer to it. Queries that list or count `libraries` must add `isCurrentLibrary` (from `@streamystats/database`), which leaves those out.
 
-An item can be in several libraries, so `itemLibraryExclusion` keeps it when any of its libraries passes, reading the others from `itemLibraries`. Use it instead of comparing `items.libraryId` yourself, and only in queries on the unaliased `items` table, which it refers to by name.
+An item can be in several libraries, so `itemLibraryExclusion` keeps it when any of its libraries passes, reading the others from `itemLibraries`. For a viewer with limits on single items in Jellyfin (age rating, tags) it also leaves out what isn't in `userVisibleItems`, which the user sync fills from Jellyfin for everyone in `userItemLimits`. Cached functions that take a viewer call `cacheLifeForViewer()`. Use it instead of comparing `items.libraryId` yourself, and only in queries on the unaliased `items` table, which it refers to by name.
 
 ### Internal vs External URLs
 

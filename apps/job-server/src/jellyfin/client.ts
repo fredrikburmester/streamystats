@@ -1,7 +1,7 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
 import Bottleneck from "bottleneck";
 import pRetry from "p-retry";
-import { Server } from "@streamystats/database";
+import { type ItemLimitsPolicy, Server } from "@streamystats/database";
 import { JellyfinSession } from "./types";
 import { getInternalUrl } from "../utils/server-url";
 import { STREAMYSTATS_VERSION } from "../utils/version";
@@ -15,7 +15,7 @@ export interface JellyfinConfig {
 }
 
 /** Permission flags live under UserDto.Policy; Jellyfin never returns them at the top level. */
-export interface JellyfinUserPolicy {
+export interface JellyfinUserPolicy extends ItemLimitsPolicy {
   IsAdministrator?: boolean;
   IsHidden?: boolean;
   IsDisabled?: boolean;
@@ -613,6 +613,38 @@ export class JellyfinClient {
     }
 
     return allItems;
+  }
+
+  /**
+   * The IDs of every item Jellyfin shows a user, with their own limits applied.
+   */
+  async getVisibleItemIds(
+    userId: string,
+    pageSize: number = 5000
+  ): Promise<string[]> {
+    const ids: string[] = [];
+
+    while (true) {
+      const response = await this.makeRequest<ItemsResponse>("get", "/Items", {
+        params: {
+          UserId: userId,
+          Recursive: true,
+          // Otherwise a movie in a collection can be listed as the collection
+          CollapseBoxSetItems: false,
+          EnableImages: false,
+          EnableUserData: false,
+          SortBy: "DateCreated,SortName",
+          StartIndex: ids.length,
+          Limit: pageSize,
+        },
+      });
+
+      const page = response.Items || [];
+      ids.push(...page.map((item) => item.Id));
+      if (page.length === 0 || ids.length >= response.TotalRecordCount) {
+        return ids;
+      }
+    }
   }
 
   /**

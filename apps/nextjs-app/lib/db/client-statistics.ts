@@ -16,6 +16,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getStatisticsExclusions } from "./exclusions";
 import { getServerTimezone } from "./server-time";
 import { toSessionDateRange } from "./session-date-range";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 export interface ClientStat {
   clientName: string;
@@ -79,6 +80,7 @@ export async function getClientStatistics({
 }): Promise<ClientStatisticsResponse> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("days");
   cacheTag(`client-statistics-${serverId}`);
 
