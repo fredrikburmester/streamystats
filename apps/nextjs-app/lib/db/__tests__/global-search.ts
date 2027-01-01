@@ -55,6 +55,13 @@ describe.skipIf(!testUrl)("global search", () => {
     { name: "Ocean's Eleven", type: "Movie" },
     { name: "Fast & Furious", type: "Movie" },
     { name: "Her Story", type: "Series" },
+    { name: "Pokémon", type: "Series", id: `pokemon-${suffix}` },
+    {
+      name: "I Choose You",
+      type: "Episode",
+      seriesId: `pokemon-${suffix}`,
+      seriesName: "Pokémon",
+    },
     { name: "Christmas Eve", type: "Movie" },
     { name: "Christopher", type: "Movie" },
     { name: "Da Capo", type: "Movie", communityRating: 9 },
@@ -183,9 +190,25 @@ describe.skipIf(!testUrl)("global search", () => {
           ["Romance", "Director"],
         ],
       ],
-      ["adam", "Adam Nolan", [["Lofty", "Director"]]],
+      [
+        "adam",
+        "Adam Nolan",
+        // More credits than Zoë, but all in one title
+        ["Director", "Writer", "Producer", "Composer"].map((type) => [
+          "Lofty",
+          type,
+        ]),
+      ],
       ["north", "Nolan North", [["Pilot", "GuestStar"]]],
       ["band", "Nolan Band", [["House Party", "Artist"]]],
+      [
+        "trio",
+        "Nolan Trio",
+        [
+          ["House Party", "Artist"],
+          ["Avicii", "Artist"],
+        ],
+      ],
       ["gone", "Nolan Gone", [["Demolished House", "Actor"]]],
     ];
     for (const [id, name, roles] of credits) {
@@ -303,6 +326,11 @@ describe.skipIf(!testUrl)("global search", () => {
     }
   });
 
+  test("finds the episodes of a series without its accents", async () => {
+    expect(await find("pokemon")).toEqual(["Pokémon", "I Choose You"]);
+    expect(await find("fast furious", 1)).toEqual(["Fast & Furious"]);
+  });
+
   test("a whole word comes before the start of a longer one", async () => {
     expect(await find("her", 2)).toEqual(["Her Story", "Hercules"]);
   });
@@ -341,7 +369,10 @@ describe.skipIf(!testUrl)("global search", () => {
       "Adam Nolan",
     ]);
     // Musicians only where everything is searched
-    expect(await names({ q: "nolan" })).toContain("Nolan Band");
+    expect((await names({ q: "nolan" })).slice(-2)).toEqual([
+      "Nolan Trio",
+      "Nolan Band",
+    ]);
     // An exact name brings no lookalikes, and an accent isn't needed
     expect(await names({ q: "zoe nolan", type: "people" })).toEqual([
       "Zoë Nolan",
@@ -359,10 +390,11 @@ describe.skipIf(!testUrl)("global search", () => {
       ["zoe", "adam", "north"].map((name) => `${name}-${suffix}`),
     );
     expect(data.actors).toEqual([`north-${suffix}`]);
+    expect(data.writers).toEqual([]);
   });
 
   test("a title that fits keeps out those that only look a bit like it", async () => {
-    expect(await find("christmaz")).toContain("Christopher");
+    expect(await find("christmaz")).toEqual(["Christmas Eve", "Christopher"]);
     expect(await find("christmas")).toEqual(["Christmas Eve"]);
   });
 

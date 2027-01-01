@@ -27,7 +27,7 @@ export type SearchIdsResponse = {
   actors: string[];
   directors: string[];
   writers: string[];
-  // Everyone above, best match first
+  // Everyone found, producers and composers too, best match first
   people: string[];
   // Playlists, home videos, audiobooks and whatever else has no list
   other: string[];
@@ -128,8 +128,10 @@ function categorizePeople(actors: SearchResult[]): {
       case "Writer":
         result.writers.push(person);
         break;
-      default:
+      case "Actor":
+      case "GuestStar":
         result.actors.push(person);
+        break;
     }
   }
 

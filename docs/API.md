@@ -220,7 +220,8 @@ GET /api/search?q=matrix&format=ids
 }
 ```
 
-`people` holds everyone in the lists above it, best match first. `other` holds
+Each person is in the list of their most common credit. `people` holds everyone
+found, producers and composers too, best match first. `other` holds
 what has no list of its own, such as playlists, home videos and audiobooks.
 Collections are not in Streamystats: ask Jellyfin for those.
 

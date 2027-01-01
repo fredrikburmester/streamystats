@@ -14,6 +14,7 @@ import {
 import {
   type AnyColumn,
   and,
+  count,
   desc,
   eq,
   ilike,
@@ -371,7 +372,22 @@ async function searchItems({
   const [spaced = ""] = words;
   const letters = [...spaced].length;
   if (results.length < limit && letters > 2) {
-    const inSeriesName = containsText([items.seriesName], query);
+    // Their names through the series, whose key has an index already
+    const series = await db
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(
+          eq(items.serverId, serverId),
+          isNull(items.deletedAt),
+          eq(items.type, "Series"),
+          keyHas(ITEM_KEY, words, ANYWHERE),
+        ),
+      );
+    const inSeriesName = sql`(${containsText([items.seriesName], query)} OR ${inArray(
+      items.seriesId,
+      series.map(({ id }) => id),
+    )})`;
     // Three letters look like too much else
     const similar =
       letters > 3
@@ -752,6 +768,8 @@ async function searchActors({
         desc(
           sql`count(DISTINCT coalesce(${items.seriesId}, ${items.id})) FILTER (WHERE ${notInArray(items.type, MUSIC_TYPES)})`,
         ),
+        // Musicians, who have no other titles
+        desc(count()),
         matches.name,
         matches.id,
       )

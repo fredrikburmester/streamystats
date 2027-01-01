@@ -3,12 +3,20 @@ CREATE EXTENSION IF NOT EXISTS unaccent;
 --> statement-breakpoint
 -- A text as the search compares it: lower case, no accents, "and" for &, and
 -- the gap for other punctuation. IMMUTABLE so it can be indexed, which holds
--- because the dictionary is named. The schema is too, for a restored dump.
-CREATE OR REPLACE FUNCTION search_words(value text, gap text) RETURNS text AS $$
-  SELECT btrim(regexp_replace(regexp_replace(
-    lower(public.unaccent('public.unaccent'::regdictionary, replace(value, '&', ' and '))),
-    '[][!"#$%()*+,./:;<=>?@\\^_`{|}~''´‘’“”«»¡¿·•…‐‑–—-]+', gap, 'g'), '\s+', ' ', 'g'))
-$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+-- because the dictionary is named. Its schema is too, for a restored dump, and
+-- looked up, since an extension that was there already can be in any.
+DO $do$ BEGIN
+  EXECUTE format($create$
+    CREATE OR REPLACE FUNCTION search_words(value text, gap text) RETURNS text AS $fn$
+      SELECT btrim(regexp_replace(regexp_replace(
+        lower(%1$I.unaccent('%1$I.unaccent'::regdictionary, replace(value, '&', ' and '))),
+        '[][!"#$%%()*+,./:;<=>?@\\^_`{|}~''´‘’“”«»¡¿·•…‐‑–—-]+', gap, 'g'), '\s+', ' ', 'g'))
+    $fn$ LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  $create$, (
+    SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+    WHERE e.extname = 'unaccent'
+  ));
+END $do$;
 --> statement-breakpoint
 -- Each form of an item's or a person's names on its own line, so "X-Men" is
 -- found as "x men" and as "xmen", and a LIKE can tell where a name starts.
