@@ -81,3 +81,40 @@ test("leaves Streamdown's default sanitizer unchanged outside chat", () => {
   );
   expect(html).toContain("[blocked]");
 });
+
+test.each([
+  ["a list row", "- [Dune](item://a), 2 plays", ["true"]],
+  [
+    "a bold title in a loose list",
+    "1. **[Dune](item://a)**\n\n   Sand.",
+    ["true"],
+  ],
+  ["a link on its own", "My pick:\n\n[Dune](item://a)", ["true"]],
+  [
+    "a sentence",
+    "Next were [Dune](item://a) and [Alien](item://b).",
+    [undefined, undefined],
+  ],
+  [
+    "titles later in a list row",
+    "- [Dune](item://a) because you watched [Alien](item://b)",
+    ["true", undefined],
+  ],
+])("marks item links as cards where they fit: %s", (_name, markdown, cards) => {
+  const seen: unknown[] = [];
+  renderToStaticMarkup(
+    <Streamdown
+      mode="static"
+      rehypePlugins={chatRehypePlugins}
+      components={{
+        a: (props) => {
+          seen.push("data-card" in props ? props["data-card"] : undefined);
+          return null;
+        },
+      }}
+    >
+      {markdown}
+    </Streamdown>,
+  );
+  expect(seen).toEqual(cards);
+});

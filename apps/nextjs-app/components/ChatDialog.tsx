@@ -14,7 +14,11 @@ import { useParams } from "next/navigation";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { ChatComposer } from "@/components/chat/ChatComposer";
-import { ChatSteps, ChatThinking } from "@/components/chat/ChatSteps";
+import {
+  ChatSteps,
+  ChatStopped,
+  ChatThinking,
+} from "@/components/chat/ChatSteps";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import {
@@ -163,10 +167,12 @@ function UserMessage({ message }: { message: UIMessage }) {
 function AssistantMessage({
   message,
   isStreaming,
+  isStopped,
   renderText,
 }: {
   message: UIMessage;
   isStreaming: boolean;
+  isStopped: boolean;
   renderText: (text: string) => ReactNode;
 }) {
   const groups = groupChatParts(message.parts);
@@ -182,10 +188,12 @@ function AssistantMessage({
               key={group.key}
               steps={group.steps}
               isRunning={isStreaming && index === groups.length - 1}
+              isStopped={isStopped && index === groups.length - 1}
             />
           ),
         )}
         {isStreaming && groups.length === 0 && <ChatThinking />}
+        {isStopped && groups.at(-1)?.kind !== "steps" && <ChatStopped />}
       </MessageContent>
     </Message>
   );
@@ -201,9 +209,11 @@ export function ChatDialog({
   const isControlled = controlledOpen !== undefined;
   const open = isControlled ? controlledOpen : uncontrolledOpen;
   const setOpen = isControlled ? setControlledOpen : setUncontrolledOpen;
+  const isMobile = useIsMobile();
   const params = useParams();
   const serverId = params.id as string;
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [stoppedIds, setStoppedIds] = useState<string[]>([]);
 
   const transport = useMemo(
     () =>
@@ -217,6 +227,9 @@ export function ChatDialog({
   const { messages, sendMessage, regenerate, stop, status, error } = useChat({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    onFinish: ({ message, isAbort }) => {
+      if (isAbort) setStoppedIds((ids) => [...ids, message.id]);
+    },
   });
 
   const isLoading = status === "streaming" || status === "submitted";
@@ -306,15 +319,30 @@ export function ChatDialog({
     [isLoading, sendMessage],
   );
 
+  const handleStop = useCallback(() => {
+    void stop();
+    // The Stop button goes away with the focus on it. On a phone this would open
+    // the keyboard.
+    if (!isMobile) inputRef.current?.focus();
+  }, [stop, isMobile]);
+
   const markdownComponents = useMemo(
     () => ({
-      a: ({ href, children }: { href?: string; children?: ReactNode }) => {
+      a: ({
+        href,
+        children,
+        "data-card": isCard,
+      }: {
+        href?: string;
+        children?: ReactNode;
+        "data-card"?: string;
+      }) => {
         if (href?.startsWith("item://")) {
           const itemId = href.replace("item://", "");
           const cachedItem = itemsCache.get(itemId);
           const itemName = typeof children === "string" ? children : "Unknown";
 
-          if (server) {
+          if (server && isCard) {
             return (
               <span className="block my-2">
                 <ItemCard
@@ -329,10 +357,9 @@ export function ChatDialog({
           return (
             <Link
               href={`/servers/${serverId}/library/${itemId}`}
-              className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
+              className="font-semibold underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current"
             >
               {children || "View Item"}
-              <ExternalLink className="h-3 w-3" />
             </Link>
           );
         }
@@ -364,8 +391,6 @@ export function ChatDialog({
     ),
     [markdownComponents],
   );
-
-  const isMobile = useIsMobile();
 
   const handleOpen = useCallback(() => {
     setOpen?.(true);
@@ -429,14 +454,15 @@ export function ChatDialog({
                             isStreaming={
                               isLoading && messageIndex === messages.length - 1
                             }
+                            isStopped={stoppedIds.includes(message.id)}
                             renderText={renderMessageText}
                           />
                         )}
                       </MessageScrollerItem>
                     ))}
-                    {isLoading && messages.at(-1)?.role === "user" && (
+                    {!error && messages.at(-1)?.role === "user" && (
                       <MessageScrollerItem messageId="thinking">
-                        <ChatThinking />
+                        {isLoading ? <ChatThinking /> : <ChatStopped />}
                       </MessageScrollerItem>
                     )}
                   </MessageScrollerContent>
@@ -469,7 +495,7 @@ export function ChatDialog({
               inputRef={inputRef}
               isLoading={isLoading}
               onSend={handleSend}
-              onStop={() => void stop()}
+              onStop={handleStop}
             />
           </div>
         </>

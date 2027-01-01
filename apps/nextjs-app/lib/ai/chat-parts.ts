@@ -52,9 +52,11 @@ export function getStepTitle(step: ChatStep): string {
 export function getStepsTitle({
   steps,
   isRunning,
+  wasCutOff = false,
 }: {
   steps: ChatStep[];
   isRunning: boolean;
+  wasCutOff?: boolean;
 }): string {
   const last = steps.at(-1);
   if (isRunning) {
@@ -62,11 +64,10 @@ export function getStepsTitle({
   }
   const failed = steps.filter(isFailedStep).length;
   const count = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`;
-  if (steps.some(isUnfinishedStep)) return `Stopped after ${count}`;
+  if (wasCutOff) return `Stopped after ${count}`;
   return `Done in ${count}${failed > 0 ? `, ${failed} failed` : ""}`;
 }
 
-/** Once nothing is running, a lookup without a result was cut off. */
 export function isUnfinishedStep(step: ChatStep): boolean {
   return (
     !isReasoningUIPart(step) &&
