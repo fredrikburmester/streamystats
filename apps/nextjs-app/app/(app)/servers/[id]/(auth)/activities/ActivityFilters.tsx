@@ -140,7 +140,7 @@ export function ActivityFilters({
           <Button
             variant="outline"
             className={cn(
-              "w-[240px] justify-start text-left font-normal",
+              "w-full justify-start md:w-[240px] text-left font-normal",
               !dateRangeFromUrl?.from && "text-muted-foreground",
             )}
             disabled={isLoading}
@@ -176,7 +176,7 @@ export function ActivityFilters({
         onValueChange={(value) => handleFilterChange("userId", value)}
         disabled={isLoading}
       >
-        <SelectTrigger className="w-[180px]">
+        <SelectTrigger className="w-[calc(50%-0.25rem)] md:w-[180px]">
           <SelectValue placeholder="All users" />
         </SelectTrigger>
         <SelectContent>
@@ -194,7 +194,7 @@ export function ActivityFilters({
         onValueChange={(value) => handleFilterChange("type", value)}
         disabled={isLoading}
       >
-        <SelectTrigger className="w-[180px]">
+        <SelectTrigger className="w-[calc(50%-0.25rem)] md:w-[180px]">
           <SelectValue placeholder="All types" />
         </SelectTrigger>
         <SelectContent>

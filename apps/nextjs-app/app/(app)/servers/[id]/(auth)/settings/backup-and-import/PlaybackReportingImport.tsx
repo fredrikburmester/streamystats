@@ -338,7 +338,10 @@ export default function PlaybackReportingImport({
 
         <Dialog>
           <DialogTrigger asChild>
-            <Button variant="outline" className="w-full mt-6">
+            <Button
+              variant="outline"
+              className="w-full mt-6 h-auto min-h-10 whitespace-normal"
+            >
               <HelpCircle className="mr-2 h-4 w-4" />
               How to export data from Playback Reporting
             </Button>

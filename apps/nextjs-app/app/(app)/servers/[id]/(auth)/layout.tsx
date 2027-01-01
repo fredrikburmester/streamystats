@@ -60,7 +60,7 @@ async function HeaderContent({ params }: { params: Promise<{ id: string }> }) {
       <div className="flex flex-row items-center gap-2">
         <SidebarTrigger />
         <Separator orientation="vertical" className="hidden sm:block" />
-        <div className="min-w-0 max-w-[200px] lg:max-w-[300px] shrink">
+        <div className="min-w-0 max-sm:flex-1 sm:max-w-[200px] lg:max-w-[300px] shrink">
           <DynamicBreadcrumbs />
         </div>
         <div className="ml-auto flex items-center gap-2 sm:hidden">

@@ -17,16 +17,17 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from "lucide-react";
+import { ArrowUpDown, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
+import { phoneCellClass } from "@/components/phone-table";
+import { TableSortMenu } from "@/components/TableSortMenu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -65,8 +66,6 @@ const features = tableFeatures({
   filterFns: autoFilterFns,
 });
 
-// Phones only have room for the name column, so the others are left out there
-// and sorting moves from their headers to a menu.
 const SORT_OPTIONS = [
   { id: "name", label: "Name" },
   { id: "total_watch_time", label: "Total Watch Time" },
@@ -76,9 +75,6 @@ const SORT_OPTIONS = [
   { id: "runtime", label: "Runtime" },
   { id: "genres", label: "Genres" },
 ];
-
-const phoneCellClass = (columnId: string) =>
-  columnId === "name" ? "max-md:p-3" : "max-md:hidden";
 
 export interface ItemWatchStatsTableProps {
   server: ServerPublic;
@@ -335,26 +331,12 @@ export function ItemWatchStatsTable({
           className="w-full md:max-w-sm mr-auto"
         />
         <LibraryDropdown libraries={libraries} />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="flex-1 md:hidden">
-              Sort <ArrowUpDown className="ml-2 h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {SORT_OPTIONS.map((option) => (
-              <DropdownMenuItem
-                key={option.id}
-                className="justify-between"
-                onSelect={() => handleSortChange(option.id)}
-              >
-                {option.label}
-                {currentSortBy === option.id &&
-                  (currentSortOrder === "desc" ? <ArrowDown /> : <ArrowUp />)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <TableSortMenu
+          options={SORT_OPTIONS}
+          sortBy={currentSortBy}
+          descending={currentSortOrder === "desc"}
+          onSort={handleSortChange}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" className="hidden md:inline-flex">
@@ -412,7 +394,10 @@ export function ItemWatchStatsTable({
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      className={phoneCellClass(cell.column.id)}
+                      className={phoneCellClass({
+                        columnId: cell.column.id,
+                        main: "name",
+                      })}
                     >
                       {flexRender(
                         cell.column.columnDef.cell,

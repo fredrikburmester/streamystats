@@ -23,6 +23,8 @@ import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { FormattedDate } from "@/components/FormattedDate";
 import JellyfinAvatar from "@/components/JellyfinAvatar";
+import { phoneCellClass } from "@/components/phone-table";
+import { TableSortMenu } from "@/components/TableSortMenu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -68,6 +70,13 @@ interface PaginatedActivities {
     totalPages: number;
   };
 }
+
+const SORT_OPTIONS = [
+  { id: "date", label: "Date" },
+  { id: "name", label: "Name" },
+  { id: "type", label: "Type" },
+  { id: "severity", label: "Severity" },
+];
 
 export interface ActivityLogTableProps {
   server: ServerPublic;
@@ -140,7 +149,7 @@ export function ActivityLogTable({
         <div className="flex items-center gap-2">
           <Link
             href={`/servers/${server.id}/users/${row.original.userId}`}
-            className="flex items-center gap-2 group"
+            className="flex min-w-0 items-center gap-3 md:gap-2 group"
           >
             <JellyfinAvatar
               user={{
@@ -151,8 +160,14 @@ export function ActivityLogTable({
               server={server}
               className="h-6 w-6 transition-transform duration-200"
             />
-            <span className="capitalize transition-colors duration-200 group-hover:text-primary">
-              {row.getValue("name")}
+            <span className="min-w-0">
+              <span className="capitalize transition-colors duration-200 group-hover:text-primary max-md:line-clamp-2">
+                {row.getValue("name")}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground md:hidden">
+                <FormattedDate date={row.original.date} format="datetime" />
+                {` • ${row.original.type}`}
+              </span>
             </span>
           </Link>
         </div>
@@ -235,16 +250,25 @@ export function ActivityLogTable({
     <div className="w-full">
       <div className="flex flex-col gap-4 mb-4">
         <ActivityFilters users={users} activityTypes={activityTypes} />
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Input
             placeholder="Search activities..."
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            className="max-w-sm"
+            className="flex-[2] md:max-w-sm md:flex-auto"
+          />
+          <TableSortMenu
+            options={SORT_OPTIONS}
+            sortBy={currentSortBy}
+            descending={currentSortOrder === "desc"}
+            onSort={handleSortChange}
           />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="ml-auto">
+              <Button
+                variant="outline"
+                className="ml-auto hidden md:inline-flex"
+              >
                 Columns <ChevronDown className="ml-2 h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -275,7 +299,7 @@ export function ActivityLogTable({
         <Table>
           <TableHeader className="">
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="max-md:hidden">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
@@ -299,7 +323,13 @@ export function ActivityLogTable({
                   data-state={row.getIsSelected() && "selected"}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={phoneCellClass({
+                        columnId: cell.column.id,
+                        main: "name",
+                      })}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

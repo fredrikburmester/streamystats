@@ -2,6 +2,7 @@
 
 import { ArrowUpDown, Loader2, Search, Users, X } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import { TableSortMenu } from "@/components/TableSortMenu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +38,14 @@ type SortBy =
   | "lastWatched"
   | "userName";
 type SortOrder = "asc" | "desc";
+const SORT_OPTIONS: { id: SortBy; label: string }[] = [
+  { id: "userName", label: "Username" },
+  { id: "watchCount", label: "Plays" },
+  { id: "totalWatchTime", label: "Time Watched" },
+  { id: "completionRate", label: "Completion" },
+  { id: "lastWatched", label: "Last Watched" },
+];
+
 enum CompletionState {
   all = "all",
   completed = "completed",
@@ -67,17 +76,28 @@ const ViewerRow = memo(({ viewer }: { viewer: ItemUserStats }) => {
   const timezone = useServerTimezone();
   return (
     <TableRow className="hover:bg-muted/30">
-      <TableCell className="font-medium">{viewer.user.name}</TableCell>
-      <TableCell className="text-center font-semibold">
+      <TableCell className="font-medium max-md:w-full max-md:max-w-0 max-md:px-3">
+        <p className="truncate">{viewer.user.name}</p>
+        <p className="text-xs font-normal text-muted-foreground md:hidden">
+          {viewer.watchCount} {viewer.watchCount === 1 ? "play" : "plays"} •{" "}
+          {formatDuration(viewer.totalWatchTime)}
+        </p>
+        <p className="text-xs font-normal text-muted-foreground md:hidden">
+          {formatDateUS(viewer.lastWatched, timezone)}
+        </p>
+      </TableCell>
+      <TableCell className="text-center font-semibold max-md:hidden">
         {viewer.watchCount}
       </TableCell>
-      <TableCell>{formatDuration(viewer.totalWatchTime)}</TableCell>
+      <TableCell className="max-md:hidden">
+        {formatDuration(viewer.totalWatchTime)}
+      </TableCell>
       <TableCell>
         <Badge variant={getCompletionBadgeVariant(viewer.completionRate)}>
           {viewer.completionRate.toFixed(1)}%
         </Badge>
       </TableCell>
-      <TableCell className="text-sm text-muted-foreground">
+      <TableCell className="text-sm text-muted-foreground max-md:hidden">
         {formatDateUS(viewer.lastWatched, timezone)}
       </TableCell>
     </TableRow>
@@ -207,7 +227,7 @@ export function ViewerDetailsDialog({
         </DialogHeader>
 
         {/* Search and Filters */}
-        <div className="space-y-3 px-6 pb-4 border-b">
+        <div className="space-y-3 md:px-6 pb-4 border-b">
           {/* Search Input */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -260,6 +280,14 @@ export function ViewerDetailsDialog({
               </Badge>
             ))}
           </div>
+          <div className="flex md:hidden">
+            <TableSortMenu
+              options={SORT_OPTIONS}
+              sortBy={sortBy}
+              descending={sortOrder === "desc"}
+              onSort={handleSort}
+            />
+          </div>
         </div>
 
         {/* Loading State */}
@@ -274,10 +302,10 @@ export function ViewerDetailsDialog({
 
         {/* Table */}
         {!isLoading && (
-          <div className="overflow-auto flex-1 px-6">
+          <div className="overflow-auto flex-1 md:px-6">
             <div className="rounded-md border">
               <Table>
-                <TableHeader>
+                <TableHeader className="max-md:hidden">
                   <TableRow>
                     <SortHeader
                       field="userName"

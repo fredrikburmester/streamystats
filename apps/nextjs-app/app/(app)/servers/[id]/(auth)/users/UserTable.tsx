@@ -21,6 +21,8 @@ import { ArrowUpDown, ChevronDown } from "lucide-react";
 import { useRouter } from "nextjs-toploader/app";
 import * as React from "react";
 import JellyfinAvatar from "@/components/JellyfinAvatar";
+import { phoneCellClass } from "@/components/phone-table";
+import { TableSortMenu } from "@/components/TableSortMenu";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,6 +59,14 @@ const features = tableFeatures({
   filterFns: autoFilterFns,
   sortFns: autoSortFns,
 });
+
+const SORT_OPTIONS = [
+  { id: "name", label: "Name" },
+  { id: "total_watch_time", label: "Total Watch Time" },
+  { id: "total_plays", label: "Total Plays" },
+  { id: "avg_watch_time", label: "Avg. Watch Time" },
+  { id: "longest_streak", label: "Longest Streak" },
+];
 
 export interface UserTableProps {
   data: UserWithStats[];
@@ -107,7 +117,11 @@ export const UserTable: React.FC<UserTableProps> = ({
             router.push(`/servers/${server.id}/users/${row.original.id}`);
           }}
         >
-          <p className="font-medium">{row.getValue("name")}</p>
+          <p className="font-medium max-md:truncate">{row.getValue("name")}</p>
+          <p className="truncate text-xs text-muted-foreground md:hidden">
+            {row.original.watch_stats?.total_plays ?? 0} plays •{" "}
+            {formatDuration(row.original.longest_streak ?? 0, "days")} streak
+          </p>
         </button>
       ),
     },
@@ -129,7 +143,9 @@ export const UserTable: React.FC<UserTableProps> = ({
       cell: ({ row }) => {
         const totalWatchTime = row.original.watch_stats?.total_watch_time ?? 0;
         return (
-          <div className="text-left">{formatDuration(totalWatchTime)}</div>
+          <div className="text-left whitespace-nowrap">
+            {formatDuration(totalWatchTime)}
+          </div>
         );
       },
     },
@@ -235,18 +251,27 @@ export const UserTable: React.FC<UserTableProps> = ({
 
   return (
     <div className="w-full">
-      <div className="flex items-center py-4">
+      <div className="flex items-center gap-2 py-4">
         <Input
           placeholder="Filter names..."
           value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
           onChange={(event) =>
             table.getColumn("name")?.setFilterValue(event.target.value)
           }
-          className="max-w-sm"
+          className="flex-[2] md:max-w-sm md:flex-auto"
+        />
+        <TableSortMenu
+          options={SORT_OPTIONS}
+          sortBy={sorting[0]?.id}
+          descending={sorting[0]?.desc}
+          onSort={(id) => {
+            const column = table.getColumn(id);
+            column?.toggleSorting(column.getIsSorted() === "asc");
+          }}
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="ml-auto">
+            <Button variant="outline" className="ml-auto hidden md:inline-flex">
               Columns <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -275,7 +300,7 @@ export const UserTable: React.FC<UserTableProps> = ({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="max-md:hidden">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
@@ -299,7 +324,14 @@ export const UserTable: React.FC<UserTableProps> = ({
                   data-state={row.getIsSelected() && "selected"}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={phoneCellClass({
+                        columnId: cell.column.id,
+                        main: "name",
+                        keep: ["avatar", "total_watch_time"],
+                      })}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

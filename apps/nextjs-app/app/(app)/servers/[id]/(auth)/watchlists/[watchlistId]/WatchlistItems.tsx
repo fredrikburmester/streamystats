@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useDebounce } from "use-debounce";
 import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { FormattedDate } from "@/components/FormattedDate";
+import { phoneCellClass } from "@/components/phone-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -126,8 +127,8 @@ function ReorderButtons({
   return (
     <div
       className={[
-        "flex items-center justify-end gap-1 transition-opacity",
-        enabled ? "opacity-100" : "opacity-0 pointer-events-none",
+        "flex items-center justify-end gap-1 transition-opacity max-md:flex-col",
+        enabled ? "opacity-100" : "opacity-0 pointer-events-none max-md:hidden",
       ].join(" ")}
     >
       <Button
@@ -341,7 +342,7 @@ export function WatchlistItems({
             return (
               <Link
                 href={href}
-                className="flex flex-row items-center gap-4 cursor-pointer group"
+                className="flex flex-row items-center gap-3 md:gap-4 cursor-pointer group"
               >
                 <div className="shrink-0 rounded overflow-hidden">
                   <Poster
@@ -353,18 +354,28 @@ export function WatchlistItems({
                     preferredImageType={preferredImageType}
                   />
                 </div>
-                <div className="flex flex-col">
-                  <div className="capitalize font-medium transition-colors duration-200 group-hover:text-primary">
+                <div className="flex min-w-0 flex-col">
+                  <div className="capitalize font-medium transition-colors duration-200 group-hover:text-primary max-md:line-clamp-3">
                     {item.name}
                   </div>
                   {item.seriesName && (
-                    <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80">
+                    <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80 max-md:truncate">
                       {item.seriesName}
                       {item.parentIndexNumber &&
                         item.indexNumber &&
                         ` • S${item.parentIndexNumber}E${item.indexNumber}`}
                     </div>
                   )}
+                  <div className="truncate text-sm text-muted-foreground md:hidden">
+                    {[
+                      item.type,
+                      item.productionYear,
+                      item.communityRating &&
+                        `${item.communityRating.toFixed(1)}★`,
+                    ]
+                      .filter(Boolean)
+                      .join(" • ")}
+                  </div>
                 </div>
               </Link>
             );
@@ -572,10 +583,10 @@ export function WatchlistItems({
   return (
     <div className="w-full">
       <div className="flex flex-col gap-4 mb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 md:gap-3">
           {!watchlist.allowedItemType && itemTypes.length > 1 && (
             <Select value={typeFilter} onValueChange={handleTypeChange}>
-              <SelectTrigger className="w-[150px]">
+              <SelectTrigger className="flex-1 md:w-[150px] md:flex-none">
                 <SelectValue placeholder="All types" />
               </SelectTrigger>
               <SelectContent>
@@ -589,7 +600,7 @@ export function WatchlistItems({
             </Select>
           )}
           <Select value={sortOrder} onValueChange={handleSortChange}>
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="flex-1 md:w-[150px] md:flex-none">
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>
@@ -600,15 +611,15 @@ export function WatchlistItems({
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2 md:flex-nowrap">
           <Input
             placeholder="Search items..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="max-w-sm"
+            className="w-full md:max-w-sm"
           />
           {isOwner && isCustomOrdering && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-md:w-full max-md:*:flex-1">
               <Button
                 variant="outline"
                 size="sm"
@@ -628,7 +639,10 @@ export function WatchlistItems({
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="ml-auto">
+              <Button
+                variant="outline"
+                className="ml-auto hidden md:inline-flex"
+              >
                 Columns <ChevronDown className="ml-2 h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -658,7 +672,7 @@ export function WatchlistItems({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="max-md:hidden">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
@@ -683,7 +697,14 @@ export function WatchlistItems({
                     data-state={row.getIsSelected() && "selected"}
                   >
                     {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
+                      <TableCell
+                        key={cell.id}
+                        className={phoneCellClass({
+                          columnId: cell.column.id,
+                          main: "item_name",
+                          keep: ["actions"],
+                        })}
+                      >
                         {flexRender(
                           cell.column.columnDef.cell,
                           cell.getContext(),

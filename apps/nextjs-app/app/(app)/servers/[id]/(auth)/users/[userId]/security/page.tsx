@@ -57,7 +57,7 @@ export default async function UserSecurityPage({
 
   return (
     <Container className="flex flex-col">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <PageTitle title={`${user.name} - Security`} />
         {anomalyData.unresolvedCount > 0 && (
           <Badge variant="destructive">

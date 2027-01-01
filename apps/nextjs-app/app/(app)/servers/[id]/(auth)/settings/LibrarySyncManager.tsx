@@ -169,7 +169,7 @@ export function LibrarySyncManager({ serverId }: LibrarySyncManagerProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Library</TableHead>
-                <TableHead>Type</TableHead>
+                <TableHead className="max-md:hidden">Type</TableHead>
                 <TableHead className="hidden sm:table-cell">Status</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
@@ -183,8 +183,11 @@ export function LibrarySyncManager({ serverId }: LibrarySyncManagerProps) {
                   <TableRow key={library.id}>
                     <TableCell className="font-medium">
                       {library.name}
+                      <p className="text-xs font-normal text-muted-foreground md:hidden">
+                        {library.type}
+                      </p>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-md:hidden">
                       <Badge variant="secondary">{library.type}</Badge>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">

@@ -26,6 +26,8 @@ import { Poster } from "@/app/(app)/servers/[id]/(auth)/dashboard/Poster";
 import { FormattedDate } from "@/components/FormattedDate";
 import JellyfinAvatar from "@/components/JellyfinAvatar";
 import { PlaybackMethodBadge } from "@/components/PlaybackMethodBadge";
+import { phoneCellClass } from "@/components/phone-table";
+import { TableSortMenu } from "@/components/TableSortMenu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +68,14 @@ const features = tableFeatures({
   filterFns: autoFilterFns,
   sortFns: autoSortFns,
 });
+
+const SORT_OPTIONS = [
+  { id: "start_time", label: "Date" },
+  { id: "play_method", label: "Play Method" },
+  { id: "client_name", label: "Client" },
+  { id: "device_name", label: "Device" },
+  { id: "remote_end_point", label: "IP Address" },
+];
 
 export interface HistoryTableProps {
   data: HistoryResponse;
@@ -134,7 +144,7 @@ export function HistoryTable({
         return (
           <Link
             href={`/servers/${server.id}/library/${row.original.item?.id}`}
-            className="flex flex-row items-center gap-4 cursor-pointer group"
+            className="flex flex-row items-center gap-3 md:gap-4 cursor-pointer group"
           >
             <div
               className={`shrink-0 rounded overflow-hidden transition-transform duration-200 ${
@@ -164,9 +174,9 @@ export function HistoryTable({
                 server={server}
               />
             </div>
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-col">
               <div className="flex items-center gap-2">
-                <div className="capitalize font-medium transition-colors duration-200 group-hover:text-primary">
+                <div className="capitalize font-medium transition-colors duration-200 group-hover:text-primary max-md:line-clamp-2">
                   {itemName}
                 </div>
                 {isDeleted && (
@@ -177,7 +187,7 @@ export function HistoryTable({
                 )}
               </div>
               {row.original.item?.seriesName && (
-                <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80">
+                <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80 max-md:truncate">
                   {row.original.item?.seriesName}
                   {row.original.item?.seasonName &&
                     ` • ${row.original.item?.seasonName}`}
@@ -189,6 +199,30 @@ export function HistoryTable({
                 {row.original.item?.type}
                 {row.original.session.playDuration &&
                   ` • ${formatDuration(row.original.session.playDuration)}`}
+              </div>
+              <div className="truncate text-sm md:hidden">
+                <FormattedDate
+                  date={row.original.session.startTime}
+                  format="datetime"
+                  fallback="No Date"
+                />
+                {!hideUserColumn &&
+                  ` • ${row.original.user?.name ?? row.original.session.userName}`}
+              </div>
+              <div className="truncate text-xs text-muted-foreground md:hidden">
+                {[
+                  row.original.session.clientName,
+                  row.original.session.deviceName,
+                ]
+                  .filter(Boolean)
+                  .join(" • ")}
+              </div>
+              <div className="md:hidden">
+                <PlaybackMethodBadge
+                  isVideoDirect={row.original.session.transcodingIsVideoDirect}
+                  isAudioDirect={row.original.session.transcodingIsAudioDirect}
+                  playMethod={row.original.session.playMethod}
+                />
               </div>
             </div>
           </Link>
@@ -381,18 +415,24 @@ export function HistoryTable({
           hideUserFilter={hideUserColumn}
         />
       </div>
-      <div className="flex items-center pb-4">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 pb-4">
+        <div className="flex flex-[2] items-center gap-2 md:flex-none">
           <Input
             placeholder="Search items or users..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="max-w-sm"
+            className="md:max-w-sm"
           />
         </div>
+        <TableSortMenu
+          options={SORT_OPTIONS}
+          sortBy={currentSortBy}
+          descending={currentSortOrder === "desc"}
+          onSort={handleSortChange}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="ml-auto">
+            <Button variant="outline" className="ml-auto hidden md:inline-flex">
               Columns <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -421,7 +461,7 @@ export function HistoryTable({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="max-md:hidden">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
@@ -445,7 +485,13 @@ export function HistoryTable({
                   data-state={row.getIsSelected() && "selected"}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={phoneCellClass({
+                        columnId: cell.column.id,
+                        main: "item_name",
+                      })}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

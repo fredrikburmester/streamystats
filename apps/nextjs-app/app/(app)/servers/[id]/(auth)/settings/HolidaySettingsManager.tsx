@@ -105,7 +105,10 @@ export function HolidaySettingsManager({
       <CardContent>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
-            <Button variant="outline" className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="flex h-auto min-h-10 max-w-full items-center gap-2 whitespace-normal"
+            >
               <Settings2 className="h-4 w-4" />
               Manage Holidays ({enabledCount}/{HOLIDAYS.length} enabled)
             </Button>

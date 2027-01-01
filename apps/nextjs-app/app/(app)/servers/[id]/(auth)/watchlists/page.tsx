@@ -33,7 +33,7 @@ export default async function WatchlistsPage({
 
   return (
     <Container>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <PageTitle
           title="Watchlists"
           subtitle="Create and manage your personal watchlists"

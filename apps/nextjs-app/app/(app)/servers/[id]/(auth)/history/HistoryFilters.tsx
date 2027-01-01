@@ -169,7 +169,7 @@ export function HistoryFilters({
           <Button
             variant="outline"
             className={cn(
-              "w-[240px] justify-start text-left font-normal",
+              "w-full justify-start md:w-[240px] text-left font-normal",
               !dateRangeFromUrl?.from && "text-muted-foreground",
             )}
             disabled={isLoading}
@@ -205,7 +205,7 @@ export function HistoryFilters({
           param="userId"
           noun="users"
           options={userOptions}
-          className="w-[200px]"
+          className="w-[calc(50%-0.25rem)] md:w-[200px]"
           disabled={isLoading}
         />
       )}
@@ -214,7 +214,7 @@ export function HistoryFilters({
         param="itemType"
         noun="types"
         options={ITEM_TYPE_OPTIONS}
-        className="w-[160px]"
+        className="w-[calc(50%-0.25rem)] md:w-[160px]"
         disabled={isLoading}
       />
 
@@ -223,7 +223,7 @@ export function HistoryFilters({
           param="deviceName"
           noun="devices"
           options={deviceOptions}
-          className="w-[180px]"
+          className="w-[calc(50%-0.25rem)] md:w-[180px]"
           disabled={isLoading}
         />
       )}
@@ -233,7 +233,7 @@ export function HistoryFilters({
           param="clientName"
           noun="clients"
           options={clientOptions}
-          className="w-[180px]"
+          className="w-[calc(50%-0.25rem)] md:w-[180px]"
           disabled={isLoading}
         />
       )}
@@ -243,7 +243,7 @@ export function HistoryFilters({
           param="playMethod"
           noun="methods"
           options={methodOptions}
-          className="w-[180px]"
+          className="w-[calc(50%-0.25rem)] md:w-[180px]"
           disabled={isLoading}
         />
       )}

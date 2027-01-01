@@ -69,7 +69,7 @@ export const MostPopularClientsCard = ({
                 <TableCell className="text-right">
                   {client.sessionCount.toLocaleString()}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right whitespace-nowrap">
                   {formatDuration(
                     Math.floor(client.totalWatchTime / 60),
                     "minutes",
