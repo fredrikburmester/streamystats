@@ -38,6 +38,17 @@ export function ChatThinking() {
   );
 }
 
+export function ChatStopped() {
+  return (
+    <TraceLine>
+      <TraceIcon>
+        <CircleStop />
+      </TraceIcon>
+      <TraceTitle>Stopped</TraceTitle>
+    </TraceLine>
+  );
+}
+
 function StepRow({ step, isRunning }: { step: ChatStep; isRunning: boolean }) {
   const title = getStepTitle(step);
 
@@ -99,9 +110,11 @@ export function ChatSteps({
   const hasLookup = steps.some((step) => !isReasoningUIPart(step));
   const open = userOpen ?? (isRunning && hasLookup);
   const hasFailed = steps.some(isFailedStep);
+  // A dropped connection leaves a lookup unfinished without anyone pressing Stop.
+  const wasCutOff = !isRunning && (isStopped || steps.some(isUnfinishedStep));
 
   // A thought on its own needs no list around it.
-  if (!isRunning && !isStopped && steps.length === 1 && !hasLookup) {
+  if (!isRunning && !wasCutOff && steps.length === 1 && !hasLookup) {
     return <StepRow step={steps[0]} isRunning={false} />;
   }
 
@@ -114,7 +127,7 @@ export function ChatSteps({
           <TraceIcon>
             {isRunning ? (
               <LoaderCircle className="animate-spin" />
-            ) : isStopped ? (
+            ) : wasCutOff ? (
               <CircleStop />
             ) : hasFailed ? (
               <CircleAlert />
@@ -123,7 +136,7 @@ export function ChatSteps({
             )}
           </TraceIcon>
           <TraceTitle>
-            {getStepsTitle({ steps, isRunning, isStopped })}
+            {getStepsTitle({ steps, isRunning, wasCutOff })}
           </TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>

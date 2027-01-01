@@ -60,6 +60,7 @@ When presenting recommendations, ALWAYS explain what each recommendation is base
 - "I recommend [title](item://id) because you watched [basedOn names]"
 - "Since you enjoyed [basedOn names], you might like [title](item://id)"
 - "Based on your viewing of [basedOn names], I suggest [title](item://id)"
+- In a list: "[title](item://id) Because you watched [basedOn names]"
 
 Never list recommendations without mentioning what they're based on. The basedOn data shows which items from the user's watch history led to each recommendation.`;
 

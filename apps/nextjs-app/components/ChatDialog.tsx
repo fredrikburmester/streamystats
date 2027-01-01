@@ -14,7 +14,11 @@ import { useParams } from "next/navigation";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import { ChatComposer } from "@/components/chat/ChatComposer";
-import { ChatSteps, ChatThinking } from "@/components/chat/ChatSteps";
+import {
+  ChatSteps,
+  ChatStopped,
+  ChatThinking,
+} from "@/components/chat/ChatSteps";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import {
@@ -189,6 +193,7 @@ function AssistantMessage({
           ),
         )}
         {isStreaming && groups.length === 0 && <ChatThinking />}
+        {isStopped && groups.at(-1)?.kind !== "steps" && <ChatStopped />}
       </MessageContent>
     </Message>
   );
@@ -222,6 +227,9 @@ export function ChatDialog({
   const { messages, sendMessage, regenerate, stop, status, error } = useChat({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    onFinish: ({ message, isAbort }) => {
+      if (isAbort) setStoppedIds((ids) => [...ids, message.id]);
+    },
   });
 
   const isLoading = status === "streaming" || status === "submitted";
@@ -312,15 +320,11 @@ export function ChatDialog({
   );
 
   const handleStop = useCallback(() => {
-    const last = messages.at(-1);
-    if (last?.role === "assistant") {
-      setStoppedIds((ids) => [...ids, last.id]);
-    }
     void stop();
     // The Stop button goes away with the focus on it. On a phone this would open
     // the keyboard.
     if (!isMobile) inputRef.current?.focus();
-  }, [messages, stop, isMobile]);
+  }, [stop, isMobile]);
 
   const markdownComponents = useMemo(
     () => ({
@@ -456,9 +460,9 @@ export function ChatDialog({
                         )}
                       </MessageScrollerItem>
                     ))}
-                    {isLoading && messages.at(-1)?.role === "user" && (
+                    {!error && messages.at(-1)?.role === "user" && (
                       <MessageScrollerItem messageId="thinking">
-                        <ChatThinking />
+                        {isLoading ? <ChatThinking /> : <ChatStopped />}
                       </MessageScrollerItem>
                     )}
                   </MessageScrollerContent>

@@ -52,11 +52,11 @@ export function getStepTitle(step: ChatStep): string {
 export function getStepsTitle({
   steps,
   isRunning,
-  isStopped = false,
+  wasCutOff = false,
 }: {
   steps: ChatStep[];
   isRunning: boolean;
-  isStopped?: boolean;
+  wasCutOff?: boolean;
 }): string {
   const last = steps.at(-1);
   if (isRunning) {
@@ -64,7 +64,7 @@ export function getStepsTitle({
   }
   const failed = steps.filter(isFailedStep).length;
   const count = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`;
-  if (isStopped) return `Stopped after ${count}`;
+  if (wasCutOff) return `Stopped after ${count}`;
   return `Done in ${count}${failed > 0 ? `, ${failed} failed` : ""}`;
 }
 

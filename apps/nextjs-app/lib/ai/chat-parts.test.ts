@@ -68,7 +68,7 @@ test("the summary counts steps and failures", () => {
     getStepsTitle({
       steps: [lookup, thought],
       isRunning: false,
-      isStopped: true,
+      wasCutOff: true,
     }),
   ).toBe("Stopped after 2 steps");
 });
