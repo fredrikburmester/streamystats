@@ -20,6 +20,7 @@ import {
   ilike,
   inArray,
   isNull,
+  ne,
   notInArray,
   or,
   type SQL,
@@ -91,11 +92,15 @@ const ITEM_TYPES: Partial<Record<SearchFilterType, string[]>> = {
   audio: ["Audio", "MusicAlbum", "MusicArtist", "MusicVideo"],
 };
 
-const PERSON_TYPES: Partial<Record<SearchFilterType, string>> = {
-  actors: "Actor",
-  directors: "Director",
-  writers: "Writer",
+// Jellyfin calls an actor in single episodes a guest star
+const PERSON_TYPES: Partial<Record<SearchFilterType, string[]>> = {
+  actors: ["Actor", "GuestStar"],
+  directors: ["Director"],
+  writers: ["Writer"],
 };
+
+// Everyone on a song is a person too, next to the cast and crew
+const MUSIC_TYPES = ["Audio", "MusicAlbum", "MusicArtist", "MusicVideo"];
 
 // Longer than any title, and it bounds the cost of comparing trigrams.
 const MAX_QUERY_LENGTH = 200;
@@ -104,13 +109,13 @@ const MAX_QUERY_LENGTH = 200;
 // 0.5, which pg_trgm's default of 0.6 would miss.
 const FUZZY_THRESHOLD = 0.5;
 
+// Once a title holds the text itself, it was probably no typo: "the office"
+// shouldn't bring "House of the Dragon", but "dark night" may mean a knight.
+const STRICT_FUZZY_THRESHOLD = 0.7;
+
 /** Match the text itself: %, _ and \ mean something in a LIKE pattern. */
 function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, "\\$&");
-}
-
-function escapeRegex(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function anyColumn(
@@ -127,46 +132,118 @@ function containsText(columns: AnyColumn[], query: string): SQL {
 }
 
 /**
- * The conditions for finding the text in a title, to be tried in order until
- * there are enough results. A trigram index can't look up one or two letters
- * in the middle of a word, only at the start of one, so that goes first.
+ * What search_words() makes of the query: lower case, without accents, and
+ * with a space or nothing for punctuation. So "spider man" and "spiderman"
+ * both find "Spider-Man", whose key holds the two. Empty for only symbols.
  */
-function literalConditions(columns: AnyColumn[], query: string): SQL[] {
-  const contains = containsText(columns, query);
-  if ([...query].length > 2) return [contains];
-
-  const text = escapeLike(query);
-  const startsWord = anyColumn(
-    columns,
-    (column) =>
-      sql`${ilike(column, `${text}%`)} OR ${ilike(column, `% ${text}%`)}`,
+async function getSearchWords(query: string): Promise<string[]> {
+  const [row] = await db.execute<{ spaced: string; joined: string }>(
+    sql`SELECT search_words(${query}, ' ') AS spaced, search_words(${query}, '') AS joined`,
   );
-  return [startsWord, contains];
+  return [...new Set([row?.spaced ?? "", row?.joined ?? ""])].filter(Boolean);
 }
 
-/** Exact title, then prefix, start of a word, and anywhere in it. */
-function literalRank(columns: AnyColumn[], query: string): SQL<number> {
-  const text = escapeLike(query);
-  const wordStart = `\\m${escapeRegex(query)}`;
-  return sql<number>`CASE
-    WHEN ${anyColumn(columns, (column) => ilike(column, text))} THEN 1
-    WHEN ${anyColumn(columns, (column) => ilike(column, `${text}%`))} THEN 0.9
-    WHEN ${anyColumn(columns, (column) => sql`${column} ~* ${wordStart}`)} THEN 0.8
-    ELSE 0.7
-  END::float8`;
+/** Every form of the names, each on a line of its own. These are indexed. */
+const ITEM_KEY = sql`search_key(${items.name}, ${items.originalTitle})`;
+const PERSON_KEY = sql`search_key(${people.name}, NULL)`;
+
+/** Whether the key has any of the words in one of the places around them. */
+function keyHas(key: SQL, words: string[], places: [string, string][]): SQL {
+  const patterns = words.flatMap((text) =>
+    places.map(([before, after]) => sql`${key} LIKE ${before + text + after}`),
+  );
+  return sql`(${sql.join(patterns, sql` OR `)})`;
+}
+
+const EXACT: [string, string][] = [["%\n", "\n%"]];
+const FIRST_WORDS: [string, string][] = [["%\n", " %"]];
+const FIRST_LETTERS: [string, string][] = [["%\n", "%"]];
+const WHOLE_WORDS: [string, string][] = [
+  ["% ", " %"],
+  ["% ", "\n%"],
+];
+const WORD_START: [string, string][] = [
+  ["%\n", "%"],
+  ["% ", "%"],
+];
+const ANYWHERE: [string, string][] = [["%", "%"]];
+
+/**
+ * The conditions for finding the text in a name, to be tried in order until
+ * there are enough results. A trigram index can't look up one or two letters
+ * in the middle of a word, only at the start of one, so that goes first, and
+ * the rest reads the names themselves, which is faster than making their keys.
+ */
+function literalConditions({
+  key,
+  columns,
+  words,
+  query,
+}: {
+  key: SQL;
+  columns: AnyColumn[];
+  words: string[];
+  query: string;
+}): SQL[] {
+  const [spaced] = words;
+  if (!spaced) return [containsText(columns, query)];
+  if ([...spaced].length > 2) return [keyHas(key, words, ANYWHERE)];
+  return [keyHas(key, words, WORD_START), containsText(columns, query)];
 }
 
 /**
- * Titles that look like the query. word_similarity() > n would say the same,
- * but only the operator can use a trigram index.
+ * How well the text fits the name, from the whole name to somewhere in it.
+ * OFFSET 0 keeps the planner from making the key again for every comparison.
  */
-function looksLike(columns: AnyColumn[], query: string): SQL {
-  return anyColumn(columns, (column) => sql`${query} <% ${column}`);
+function literalRank(
+  key: SQL,
+  words: string[],
+  ranks: [[string, string][], number][],
+): SQL<number> {
+  if (words.length === 0) return sql<number>`0.7::float8`;
+  const made = sql`made.key`;
+  const cases = ranks.map(
+    ([places, rank]) =>
+      sql`WHEN ${keyHas(made, words, places)} THEN ${sql.raw(String(rank))}`,
+  );
+  return sql<number>`(SELECT CASE ${sql.join(cases, sql` `)} ELSE 0.7 END::float8 FROM (SELECT ${key} AS key OFFSET 0) made)`;
 }
 
-/** Below any literal match. The whole title decides between equal parts. */
-function similarityRank(column: AnyColumn, query: string): SQL<number> {
-  return sql<number>`(0.5 * word_similarity(${query}, ${column}) + 0.1 * similarity(${query}, ${column}))::float8`;
+const TITLE_RANKS: [[string, string][], number][] = [
+  [EXACT, 1],
+  [FIRST_WORDS, 0.95],
+  [FIRST_LETTERS, 0.9],
+  [WHOLE_WORDS, 0.85],
+  [WORD_START, 0.8],
+];
+
+// A last name says as much as a first name
+const NAME_RANKS: [[string, string][], number][] = [
+  [EXACT, 1],
+  [[...FIRST_WORDS, ...WHOLE_WORDS], 0.9],
+  [WORD_START, 0.8],
+];
+
+/**
+ * Text that looks like the query. word_similarity() > n would say the same,
+ * but only the operator can use a trigram index.
+ */
+function looksLike(text: SQL | AnyColumn, query: string): SQL {
+  return sql`${query} <% ${text}`;
+}
+
+/** Below any literal match. The whole name decides between equal parts. */
+function similarityRank({
+  key,
+  names,
+  query,
+}: {
+  key: SQL;
+  names: AnyColumn[];
+  query: string;
+}): SQL<number> {
+  const whole = names.map((name) => sql`similarity(${query}, ${name})`);
+  return sql<number>`(0.5 * word_similarity(${query}, ${key}) + 0.1 * GREATEST(${sql.join(whole, sql`, `)}))::float8`;
 }
 
 type Executor = Pick<typeof db, "select">;
@@ -176,11 +253,12 @@ type Executor = Pick<typeof db, "select">;
  * it's set for this transaction only: the connection goes back to the pool.
  */
 async function withFuzzyThreshold<T>(
+  threshold: number,
   run: (executor: Executor) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(
-      sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(FUZZY_THRESHOLD)}, true)`,
+      sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(threshold)}, true)`,
     );
     return run(tx);
   });
@@ -188,18 +266,21 @@ async function withFuzzyThreshold<T>(
 
 /**
  * Search items (movies, series, episodes, etc.) by title and original title.
+ * Folders are left out: they only repeat the titles in them.
  * Only when that finds too few, also by similar titles, words in any order,
  * the name of the series and the overview, all ranked below it.
  */
 async function searchItems({
   serverId,
   query,
+  words,
   limit,
   viewerUserId,
   types,
 }: {
   serverId: number;
   query: string;
+  words: string[];
   limit: number;
   viewerUserId?: string;
   types?: string[];
@@ -208,7 +289,10 @@ async function searchItems({
     serverId,
     viewerUserId,
   );
+
   const titles = [items.name, items.originalTitle];
+  // Someone who types an accent means it
+  const hasAccent = /[^\0-\x7f]/.test(query);
 
   const find = ({
     executor,
@@ -250,13 +334,16 @@ async function searchItems({
           eq(items.serverId, serverId),
           isNull(items.deletedAt),
           itemLibraryExclusion,
-          types ? inArray(items.type, types) : undefined,
+          types ? inArray(items.type, types) : ne(items.type, "Folder"),
           foundIds.length > 0 ? notInArray(items.id, foundIds) : undefined,
           condition,
         ),
       )
       .orderBy(
         desc(sql`rank`),
+        ...(hasAccent
+          ? [sql`${containsText(titles, query)} DESC NULLS LAST`]
+          : []),
         desc(sql`${items.type} IN ('Movie', 'Series')`),
         sql`${items.communityRating} DESC NULLS LAST`,
         items.name,
@@ -265,46 +352,68 @@ async function searchItems({
       .limit(limit - foundIds.length);
 
   const results: Awaited<ReturnType<typeof find>> = [];
-  for (const condition of literalConditions(titles, query)) {
+  for (const condition of literalConditions({
+    key: ITEM_KEY,
+    columns: titles,
+    words,
+    query,
+  })) {
     if (results.length >= limit) break;
     results.push(
       ...(await find({
         executor: db,
         condition,
-        rank: literalRank(titles, query),
+        rank: literalRank(ITEM_KEY, words, TITLE_RANKS),
         foundIds: results.map((item) => item.id),
       })),
     );
   }
 
-  const letters = [...query].length;
+  const [spaced = ""] = words;
+  const letters = [...spaced].length;
   if (results.length < limit && letters > 2) {
-    const inSeriesName = containsText([items.seriesName], query);
+    // Their names through the series, whose key has an index already
+    const series = await db
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(
+          eq(items.serverId, serverId),
+          isNull(items.deletedAt),
+          eq(items.type, "Series"),
+          keyHas(ITEM_KEY, words, ANYWHERE),
+        ),
+      );
+    const inSeriesName = sql`(${containsText([items.seriesName], query)} OR ${inArray(
+      items.seriesId,
+      series.map(({ id }) => id),
+    )})`;
     // Three letters look like too much else
     const similar =
       letters > 3
-        ? looksLike([...titles, items.seriesName], query)
+        ? sql`(${looksLike(ITEM_KEY, spaced)} OR ${looksLike(items.seriesName, query)})`
         : sql`false`;
-    const words = sql`plainto_tsquery('english', ${query})`;
+    const allWords = sql`plainto_tsquery('english', ${query})`;
     // Weight A holds the titles, B the overview and genres
-    const isTitleMatch = sql`(${inSeriesName} OR ${similar} OR ts_filter(${items.searchVector}, '{a}') @@ ${words})`;
+    const isTitleMatch = sql`(${inSeriesName} OR ${similar} OR ts_filter(${items.searchVector}, '{a}') @@ ${allWords})`;
     const rank = sql<number>`CASE WHEN ${isTitleMatch}
       THEN GREATEST(
-        ${similarityRank(items.name, query)},
-        ${similarityRank(items.originalTitle, query)},
+        ${similarityRank({ key: ITEM_KEY, names: titles, query: spaced })},
         0.4 * word_similarity(${query}, ${items.seriesName}),
         0.1
       )
       ELSE 0.05
     END::float8`;
     results.push(
-      ...(await withFuzzyThreshold((executor) =>
-        find({
-          executor,
-          condition: sql`(${inSeriesName} OR ${similar} OR ${items.searchVector} @@ ${words})`,
-          rank,
-          foundIds: results.map((item) => item.id),
-        }),
+      ...(await withFuzzyThreshold(
+        results.length > 0 ? STRICT_FUZZY_THRESHOLD : FUZZY_THRESHOLD,
+        (executor) =>
+          find({
+            executor,
+            condition: sql`(${inSeriesName} OR ${similar} OR ${items.searchVector} @@ ${allWords})`,
+            rank,
+            foundIds: results.map((item) => item.id),
+          }),
       )),
     );
   }
@@ -566,41 +675,33 @@ async function searchSessions(
 }
 
 /**
- * Search people (actors, directors, etc.), and only when too few names hold
- * the text, by similar names. That also finds "cranston bryan".
- * The type is stored per item, so a person has the one they have most often.
+ * Search people (actors, directors, etc.), and only when no name holds the
+ * text, by similar names. That also finds "cranston bryan". Among names
+ * that fit as well, whoever is in most titles here comes first.
+ * With types, a person needs one such credit, so an actor who mostly directs
+ * is found as both. Musicians only count without types.
  */
 async function searchActors({
   serverId,
   query,
+  words,
   limit,
   viewerUserId,
-  personType,
+  castAndCrewOnly,
+  types,
 }: {
   serverId: number;
   query: string;
+  words: string[];
   limit: number;
   viewerUserId?: string;
-  personType?: string;
+  castAndCrewOnly: boolean;
+  types?: string[];
 }): Promise<SearchResult[]> {
-  const names = [people.name];
-
-  // Someone who is only in titles the viewer can't see has no page to open
   const { itemLibraryExclusion } = await getStatisticsExclusions(
     serverId,
     viewerUserId,
   );
-  const inVisibleTitle = itemLibraryExclusion
-    ? sql`EXISTS (
-        SELECT 1
-        FROM item_people visible
-        JOIN ${items} ON ${items.serverId} = visible.server_id AND ${items.id} = visible.item_id
-        WHERE visible.person_id = ${people.id}
-          AND visible.server_id = ${people.serverId}
-          AND ${items.deletedAt} IS NULL
-          AND ${itemLibraryExclusion}
-      )`
-    : undefined;
 
   const find = ({
     executor,
@@ -613,9 +714,7 @@ async function searchActors({
     rank: SQL<number>;
     foundIds: string[];
   }) => {
-    // Sorted before the types are looked up, so with a type filter that stops
-    // at the limit instead of going through everyone who matches. OFFSET 0
-    // keeps the planner from merging the two.
+    // OFFSET 0 has the rank made once per person, before their credits
     const matches = executor
       .select({
         id: people.id,
@@ -630,61 +729,84 @@ async function searchActors({
           eq(people.serverId, serverId),
           foundIds.length > 0 ? notInArray(people.id, foundIds) : undefined,
           condition,
-          inVisibleTitle,
         ),
       )
-      .orderBy(desc(sql`rank`), people.name, people.id)
       .offset(0)
       .as("matches");
-    const primaryType = executor
-      .select({ type: itemPeople.type })
-      .from(itemPeople)
-      .where(
-        and(
-          eq(itemPeople.personId, matches.id),
-          eq(itemPeople.serverId, matches.serverId),
-        ),
-      )
-      .groupBy(itemPeople.type)
-      .orderBy(desc(count()), itemPeople.type)
-      .limit(1)
-      .as("primary_type");
+    // Someone without a title the viewer can open has nothing on their page,
+    // and the join leaves them out.
     return executor
       .select({
         id: matches.id,
         name: matches.name,
-        primaryType: primaryType.type,
+        primaryType: sql<string>`mode() WITHIN GROUP (ORDER BY ${itemPeople.type})`,
         primaryImageTag: matches.primaryImageTag,
         rank: matches.rank,
       })
       .from(matches)
-      .leftJoinLateral(primaryType, sql`true`)
-      .where(personType ? eq(primaryType.type, personType) : undefined)
-      .orderBy(desc(matches.rank), matches.name, matches.id)
+      .innerJoin(
+        itemPeople,
+        and(
+          eq(itemPeople.personId, matches.id),
+          eq(itemPeople.serverId, matches.serverId),
+          types ? inArray(itemPeople.type, types) : undefined,
+        ),
+      )
+      .innerJoin(
+        items,
+        and(
+          eq(items.serverId, itemPeople.serverId),
+          eq(items.id, itemPeople.itemId),
+          isNull(items.deletedAt),
+          itemLibraryExclusion,
+          castAndCrewOnly ? notInArray(items.type, MUSIC_TYPES) : undefined,
+        ),
+      )
+      .groupBy(matches.id, matches.name, matches.primaryImageTag, matches.rank)
+      .orderBy(
+        desc(matches.rank),
+        desc(
+          sql`count(DISTINCT coalesce(${items.seriesId}, ${items.id})) FILTER (WHERE ${notInArray(items.type, MUSIC_TYPES)})`,
+        ),
+        // Musicians, who have no other titles
+        desc(count()),
+        matches.name,
+        matches.id,
+      )
       .limit(limit - foundIds.length);
   };
 
   const results: Awaited<ReturnType<typeof find>> = [];
-  for (const condition of literalConditions(names, query)) {
+  for (const condition of literalConditions({
+    key: PERSON_KEY,
+    columns: [people.name],
+    words,
+    query,
+  })) {
     if (results.length >= limit) break;
     results.push(
       ...(await find({
         executor: db,
         condition,
-        rank: literalRank(names, query),
+        rank: literalRank(PERSON_KEY, words, NAME_RANKS),
         foundIds: results.map((person) => person.id),
       })),
     );
   }
 
-  if (results.length < limit && [...query].length > 3) {
+  const [spaced = ""] = words;
+  if (results.length === 0 && [...spaced].length > 3) {
     results.push(
-      ...(await withFuzzyThreshold((executor) =>
+      ...(await withFuzzyThreshold(FUZZY_THRESHOLD, (executor) =>
         find({
           executor,
-          condition: looksLike(names, query),
-          rank: similarityRank(people.name, query),
-          foundIds: results.map((person) => person.id),
+          condition: looksLike(PERSON_KEY, spaced),
+          rank: similarityRank({
+            key: PERSON_KEY,
+            names: [people.name],
+            query: spaced,
+          }),
+          foundIds: [],
         }),
       )),
     );
@@ -750,6 +872,8 @@ export async function globalSearch(
     };
   }
 
+  const words = await getSearchWords(query);
+
   const wants = (...types: SearchFilterType[]) =>
     type === "all" || types.includes(type);
 
@@ -766,6 +890,7 @@ export async function globalSearch(
       ? searchItems({
           serverId,
           query,
+          words,
           limit: itemLimit,
           viewerUserId,
           types: ITEM_TYPES[type],
@@ -786,9 +911,11 @@ export async function globalSearch(
       ? searchActors({
           serverId,
           query,
+          words,
           limit: actorLimit,
           viewerUserId,
-          personType: PERSON_TYPES[type],
+          castAndCrewOnly: type !== "all",
+          types: PERSON_TYPES[type],
         })
       : [],
   ]);

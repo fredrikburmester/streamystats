@@ -105,10 +105,10 @@ Global search across media, people, users, watchlists, and more.
 | `series` | TV series only |
 | `episodes` | Episodes only |
 | `audio` | Audio/music content |
-| `people` | All people (actors, directors, writers) |
-| `actors` | Actors only |
-| `directors` | Directors only |
-| `writers` | Writers only |
+| `people` | Cast and crew, without musicians |
+| `actors` | Anyone with an acting credit, guest stars included |
+| `directors` | Anyone with a directing credit |
+| `writers` | Anyone with a writing credit |
 | `users` | Jellyfin users |
 | `watchlists` | User watchlists |
 | `activities` | Server activities |
@@ -213,10 +213,17 @@ GET /api/search?q=matrix&format=ids
     "actors": ["actor123"],
     "directors": ["director456"],
     "writers": [],
+    "people": ["director456", "actor123"],
+    "other": [],
     "total": 4
   }
 }
 ```
+
+Each person is in the list of their most common credit. `people` holds everyone
+found, producers and composers too, best match first. `other` holds
+what has no list of its own, such as playlists, home videos and audiobooks.
+Collections are not in Streamystats: ask Jellyfin for those.
 
 #### SearchResult Fields
 

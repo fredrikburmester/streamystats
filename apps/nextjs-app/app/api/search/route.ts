@@ -27,6 +27,10 @@ export type SearchIdsResponse = {
   actors: string[];
   directors: string[];
   writers: string[];
+  // Everyone found, producers and composers too, best match first
+  people: string[];
+  // Playlists, home videos, audiobooks and whatever else has no list
+  other: string[];
   total: number;
 };
 
@@ -39,6 +43,8 @@ const emptyIdsResponse: SearchIdsResponse = {
   actors: [],
   directors: [],
   writers: [],
+  people: [],
+  other: [],
   total: 0,
 };
 
@@ -61,6 +67,7 @@ function categorizeItems(items: SearchResult[]): {
   episodes: SearchResult[];
   seasons: SearchResult[];
   audio: SearchResult[];
+  other: SearchResult[];
 } {
   const result = {
     movies: [] as SearchResult[],
@@ -68,6 +75,7 @@ function categorizeItems(items: SearchResult[]): {
     episodes: [] as SearchResult[],
     seasons: [] as SearchResult[],
     audio: [] as SearchResult[],
+    other: [] as SearchResult[],
   };
 
   for (const item of items) {
@@ -91,8 +99,7 @@ function categorizeItems(items: SearchResult[]): {
         result.audio.push(item);
         break;
       default:
-        // Put uncategorized items in movies as fallback
-        result.movies.push(item);
+        result.other.push(item);
     }
   }
 
@@ -121,8 +128,10 @@ function categorizePeople(actors: SearchResult[]): {
       case "Writer":
         result.writers.push(person);
         break;
-      default:
+      case "Actor":
+      case "GuestStar":
         result.actors.push(person);
+        break;
     }
   }
 
@@ -215,6 +224,8 @@ export async function GET(request: NextRequest) {
       actors: categorizedPeople.actors.slice(0, limit).map((p) => p.id),
       directors: categorizedPeople.directors.slice(0, limit).map((p) => p.id),
       writers: categorizedPeople.writers.slice(0, limit).map((p) => p.id),
+      people: results.actors.map((p) => p.id),
+      other: categorizedItems.other.map((i) => i.id),
       total: results.items.length + results.actors.length,
     };
     return jsonResponse({ data: idsResponse });
