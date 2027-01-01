@@ -37,7 +37,7 @@ RUN COMMIT_SHA=${COMMIT_SHA} COUNTRY_DB_PATH=/app/dbip-country.mmdb bun run down
 RUN bun build ./src/index.ts --compile --minify --outfile server
 
 # Production runtime stage - Debian Slim (glibc compatible)
-FROM debian:bookworm-20261123-slim AS runner
+FROM debian:bookworm-20261218-slim AS runner
 
 # Install minimal dependencies (wget/curl for healthcheck)
 RUN apt-get update && apt-get install -y curl ca-certificates && rm -rf /var/lib/apt/lists/*
