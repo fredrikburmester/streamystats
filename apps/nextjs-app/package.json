@@ -19,6 +19,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.120",
     "@ai-sdk/google": "^4.0.139",
+    "@ai-sdk/mistral": "^4.0.99",
     "@ai-sdk/openai": "^4.0.134",
     "@ai-sdk/react": "^4.0.201",
     "@hookform/resolvers": "^5.9.1",

@@ -2,6 +2,7 @@ import "server-only";
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createMistral } from "@ai-sdk/mistral";
 import { createOpenAI } from "@ai-sdk/openai";
 import {
   defaultSettingsMiddleware,
@@ -44,6 +45,13 @@ export const CHAT_PROVIDER_PRESETS = {
     defaultModel: "gemini-3.8-flash-high",
     requiresApiKey: true,
     provider: "gemini" as ChatProvider,
+  },
+  mistral: {
+    name: "Mistral AI",
+    baseUrl: "https://api.mistral.ai/v1",
+    defaultModel: "mistral-5-flash",
+    requiresApiKey: true,
+    provider: "openai-compatible" as ChatProvider,
   },
   "together-ai": {
     name: "Together AI",
@@ -98,6 +106,14 @@ export const CHAT_PROVIDER_PRESETS = {
 
 export type ChatPresetKey = keyof typeof CHAT_PROVIDER_PRESETS;
 
+function isMistralUrl(baseUrl: string | null): boolean {
+  return (
+    !!baseUrl &&
+    URL.canParse(baseUrl) &&
+    new URL(baseUrl).hostname === "api.mistral.ai"
+  );
+}
+
 export function createChatModel(config: ChatConfig): LanguageModel | null {
   if (!config.provider || !config.model) {
     return null;
@@ -149,6 +165,15 @@ export function createChatModel(config: ChatConfig): LanguageModel | null {
     }
 
     default: {
+      // Mistral's reasoning models send their thinking as a list in `content`,
+      // which the OpenAI client rejects, so Custom setups need this client too.
+      if (isMistralUrl(config.baseUrl)) {
+        const mistral = createMistral({
+          baseURL: config.baseUrl?.trim().replace(/\/+$/, ""),
+          apiKey: config.apiKey || "",
+        });
+        return mistral(config.model);
+      }
       const openai = createOpenAI({
         baseURL: config.baseUrl || "https://api.openai.com/v1",
         apiKey: config.apiKey || "",
