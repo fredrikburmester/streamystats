@@ -24,6 +24,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { migrateTestDatabase } from "../../../../../packages/database/tests/setup";
 import {
   calculateFingerprintsJob,
+  correctStoredCountries,
   geolocateActivitiesJob,
 } from "../../jobs/geolocation-jobs";
 import locationRoutes from "../../routes/locations";
@@ -187,6 +188,31 @@ describe.skipIf(!testDatabaseUrl)(
         .where(eq(userFingerprints.serverId, a.id));
       expect(fingerprint?.knownCountries).toEqual(["GB"]);
       expect(fingerprint?.totalSessions).toBe(2);
+    });
+
+    test("stored locations move to the country their address is in now", async () => {
+      await sync(a, "81.2.69.142");
+      await geolocateActivitiesJob({ data: { serverId: a.id } });
+      await sync(b, "81.2.69.142");
+      await geolocateActivitiesJob({ data: { serverId: b.id } });
+
+      const correct = () =>
+        correctStoredCountries({ serverId: a.id, lookup: () => "SE" });
+      expect(await correct()).toBe(1);
+      expect(await correct()).toBe(0);
+
+      await expectLocations(a, "SE");
+      await expectLocations(b, "GB");
+      const [location] = await db
+        .select()
+        .from(activityLocations)
+        .where(eq(activityLocations.serverId, a.id));
+      expect(location).toMatchObject({
+        country: "Sweden",
+        city: null,
+        latitude: null,
+        longitude: null,
+      });
     });
 
     test("deleting one server's activity keeps the anomaly and the other server's rows", async () => {

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "start": "bun run src/index.ts",
+    "download:countries": "bun scripts/download-countries.ts",
     "test": "bun test",
     "typecheck": "bun x tsc --noEmit"
   },
@@ -25,6 +26,7 @@
     "drizzle-orm": "0.45.4",
     "geoip-lite": "^2.0.3",
     "hono": "^4.13.22",
+    "mmdb-lib": "^3.0.5",
     "openai": "^7.65.0",
     "p-map": "^7.1.1",
     "p-retry": "^8.0.1",

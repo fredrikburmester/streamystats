@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import { FormattedDate } from "@/components/FormattedDate";
 import "leaflet/dist/leaflet.css";
-import type { LocationPoint } from "./UserLocationMap";
+import type { MappedLocation } from "./UserLocationMap";
 
 // Fix for default marker icons in webpack/next.js
 const defaultIcon = L.icon({
@@ -60,7 +60,7 @@ function getMarkerIcon(activityCount: number): L.DivIcon {
 }
 
 interface FitBoundsComponentProps {
-  locations: LocationPoint[];
+  locations: MappedLocation[];
 }
 
 function FitBoundsComponent({ locations }: FitBoundsComponentProps) {
@@ -80,7 +80,7 @@ function FitBoundsComponent({ locations }: FitBoundsComponentProps) {
 }
 
 interface MapComponentProps {
-  locations: LocationPoint[];
+  locations: MappedLocation[];
   showLegend?: boolean;
 }
 

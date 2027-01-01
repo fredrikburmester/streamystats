@@ -31,6 +31,7 @@ mock.module("../../services/geolocation", () => ({
     },
     isPrivateIp: false,
   }),
+  withCurrentCountry: (geo: unknown) => geo,
   checkImpossibleTravel: () => null,
   parseIpFromShortOverview: () => "203.0.113.1",
   getDeviceOrClientFromActivity: () => "fixture",

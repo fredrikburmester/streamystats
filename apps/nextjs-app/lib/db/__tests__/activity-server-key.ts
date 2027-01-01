@@ -8,7 +8,7 @@ import {
   servers,
   users,
 } from "@streamystats/database";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { migrateTestDatabase } from "../../../../../packages/database/tests/setup";
 
 mock.module("server-only", () => ({}));
@@ -102,6 +102,25 @@ describe.skipIf(!testUrl)(
     function userOf(server: Server): string {
       return `viewer-${server.id}-${suffix}`;
     }
+
+    test("a country without a point on the map has no coordinates", async () => {
+      const [server] = fixtures;
+      const setPoint = (point: number | null) =>
+        db
+          .update(activityLocations)
+          .set({ latitude: point, longitude: point })
+          .where(eq(activityLocations.serverId, server.id));
+      await setPoint(null);
+      const places = [
+        ...(await getServerLocations(server.id)),
+        ...(await getUserUniqueLocations(server.id, userOf(server))),
+      ];
+      await setPoint(0);
+      expect(places.map((place) => [place.latitude, place.longitude])).toEqual([
+        [null, null],
+        [null, null],
+      ]);
+    });
 
     test("every page shows a server's own activities and places only", async () => {
       for (const [index, server] of fixtures.entries()) {

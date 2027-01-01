@@ -26,8 +26,8 @@ const isLocationOfActivity = and(
 );
 
 export interface LocationPoint {
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   countryCode: string | null;
   country: string | null;
   city: string | null;
@@ -165,8 +165,8 @@ export async function getUserUniqueLocations(
     countryCode: r.countryCode,
     country: r.country,
     city: r.city,
-    latitude: r.latitude ?? 0,
-    longitude: r.longitude ?? 0,
+    latitude: r.latitude,
+    longitude: r.longitude,
     activityCount: Number(r.activityCount),
     lastSeen: r.lastSeen,
   }));
@@ -651,8 +651,8 @@ export async function getServerLocations(
   const locationMap = new Map<
     string,
     {
-      latitude: number;
-      longitude: number;
+      latitude: number | null;
+      longitude: number | null;
       countryCode: string | null;
       country: string | null;
       city: string | null;
@@ -686,8 +686,8 @@ export async function getServerLocations(
       existing.users.push(userEntry);
     } else {
       locationMap.set(key, {
-        latitude: r.latitude ?? 0,
-        longitude: r.longitude ?? 0,
+        latitude: r.latitude,
+        longitude: r.longitude,
         countryCode: r.countryCode,
         country: r.country,
         city: r.city,
