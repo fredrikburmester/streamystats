@@ -56,6 +56,14 @@ const PROVIDER_PRESETS = {
     requiresApiKey: true,
     provider: "openai-compatible" as EmbeddingProvider,
   },
+  mistral: {
+    name: "Mistral AI",
+    baseUrl: "https://api.mistral.ai/v1",
+    defaultModel: "mistral-embed",
+    defaultDimensions: 1024,
+    requiresApiKey: true,
+    provider: "openai-compatible" as EmbeddingProvider,
+  },
   "together-ai": {
     name: "Together AI",
     baseUrl: "https://api.together.xyz/v1",
@@ -364,6 +372,7 @@ export function EmbeddingsManager({ server }: { server: ServerPublic }) {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="openai">OpenAI</SelectItem>
+                  <SelectItem value="mistral">Mistral AI</SelectItem>
                   <SelectItem value="together-ai">Together AI</SelectItem>
                   <SelectItem value="fireworks">Fireworks AI</SelectItem>
                   <SelectItem value="voyage">Voyage AI</SelectItem>

@@ -61,6 +61,13 @@ const PROVIDER_PRESETS = {
     requiresApiKey: true,
     provider: "gemini" as ChatProvider,
   },
+  mistral: {
+    name: "Mistral AI",
+    baseUrl: "https://api.mistral.ai/v1",
+    defaultModel: "mistral-5-flash",
+    requiresApiKey: true,
+    provider: "openai-compatible" as ChatProvider,
+  },
   "together-ai": {
     name: "Together AI",
     baseUrl: "https://api.together.xyz/v1",
@@ -263,6 +270,7 @@ export function ChatAIManager({ server }: { server: ServerPublic }) {
                   <SelectItem value="openai">OpenAI</SelectItem>
                   <SelectItem value="anthropic">Anthropic (Claude)</SelectItem>
                   <SelectItem value="gemini">Google Gemini</SelectItem>
+                  <SelectItem value="mistral">Mistral AI</SelectItem>
                   <SelectItem value="together-ai">Together AI</SelectItem>
                   <SelectItem value="fireworks">Fireworks AI</SelectItem>
                   <SelectItem value="groq">Groq</SelectItem>
