@@ -7,23 +7,27 @@ import {
   test,
 } from "bun:test";
 import { fileURLToPath } from "node:url";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import {
   closeConnection,
   db,
+  getItemLimits,
   items,
   libraries,
+  saveItemLimits,
   servers,
   type Server,
   userItemLimits,
   users,
   userVisibleItems,
 } from "@streamystats/database";
-import { getItemLimits, saveItemLimits, syncVisibleItems } from "./visible-items";
+import { JellyfinClient } from "../client";
+import { syncUsers } from "./users";
+import { syncVisibleItems } from "./visible-items";
 
 test("limits are null without any, and for admins", () => {
-  expect(getItemLimits()).toBeNull();
+  expect(getItemLimits({})).toBeNull();
   expect(
     getItemLimits({
       MaxParentalRating: null,
@@ -62,8 +66,10 @@ describe.skipIf(!testDatabaseUrl)("what a user with limits may see", () => {
     },
   };
 
-  const save = (next: typeof policy | undefined) =>
-    saveItemLimits({ serverId: server.id, userId: kid, policy: next });
+  const save = (next: { MaxParentalRating?: number }) =>
+    db.transaction((tx) =>
+      saveItemLimits({ tx, serverId: server.id, userId: kid, policy: next })
+    );
   const visible = async () =>
     (
       await db
@@ -113,7 +119,7 @@ describe.skipIf(!testDatabaseUrl)("what a user with limits may see", () => {
   });
 
   beforeEach(async () => {
-    await save(undefined);
+    await save({});
     await db
       .update(items)
       .set({ deletedAt: null })
@@ -200,5 +206,95 @@ describe.skipIf(!testDatabaseUrl)("what a user with limits may see", () => {
     listing = ["b"];
     await syncVisibleItems({ server, client, force: true });
     expect(await visible()).toEqual(["a", "b"]);
+  });
+
+  test("writes only what changed", async () => {
+    await save(policy);
+    await syncVisibleItems({ server, client });
+    const rowVersions = async () =>
+      db
+        .select({
+          itemId: userVisibleItems.itemId,
+          version: sql<string>`xmin::text`,
+        })
+        .from(userVisibleItems)
+        .where(eq(userVisibleItems.userId, kid))
+        .orderBy(asc(userVisibleItems.itemId));
+    const before = await rowVersions();
+    listing = ["a", "b", "c"];
+    await syncVisibleItems({ server, client, force: true });
+    const after = await rowVersions();
+    expect(after.slice(0, 2)).toEqual(before);
+    expect(after).toHaveLength(3);
+  });
+
+  test("starts with who has no list, and stops when Jellyfin keeps failing", async () => {
+    const others = ["x", "y", "z"].map((name) => `${name}-${suffix}`);
+    await db
+      .insert(users)
+      .values(others.map((id) => ({ serverId: server.id, id, name: id })));
+    await save(policy);
+    await syncVisibleItems({ server, client });
+    for (const userId of others) {
+      await db.transaction((tx) =>
+        saveItemLimits({ tx, serverId: server.id, userId, policy })
+      );
+    }
+    const asked: string[] = [];
+    const failing = {
+      getVisibleItemIds: async (userId: string) => {
+        asked.push(userId);
+        throw new Error("Jellyfin is down");
+      },
+    };
+    await syncVisibleItems({ server, client: failing, force: true });
+    expect(asked).toHaveLength(2);
+    expect(asked).not.toContain(kid);
+    await db.delete(users).where(inArray(users.id, others));
+  });
+
+  test("comes with the user sync, page by page", async () => {
+    let policyInJellyfin: object | undefined = { MaxParentalRating: 10 };
+    const pages: string[] = [];
+    const jellyfin = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(request) {
+        const { pathname, searchParams } = new URL(request.url);
+        if (pathname === "/Users")
+          return Response.json([
+            { Id: kid, Name: "Kid", Policy: policyInJellyfin },
+          ]);
+        if (pathname !== "/Items" || searchParams.get("UserId") !== kid)
+          return new Response(null, { status: 404 });
+        const start = Number(searchParams.get("StartIndex"));
+        const limit = Number(searchParams.get("Limit"));
+        pages.push(`${start}+${limit}`);
+        return Response.json({
+          Items: ["a", "b", "c"]
+            .slice(start, start + limit)
+            .map((Id) => ({ Id })),
+          TotalRecordCount: 3,
+        });
+      },
+    });
+    try {
+      const live = { ...server, url: jellyfin.url.origin };
+      expect((await syncUsers(live)).status).toBe("success");
+      expect(await visible()).toEqual(["a", "b", "c"]);
+
+      // A user without a policy keeps the limits they had
+      policyInJellyfin = undefined;
+      await syncUsers(live);
+      expect(await visible()).toEqual(["a", "b", "c"]);
+
+      pages.length = 0;
+      expect(
+        await JellyfinClient.fromServer(live).getVisibleItemIds(kid, 2)
+      ).toEqual(["a", "b", "c"]);
+      expect(pages).toEqual(["0+2", "2+2"]);
+    } finally {
+      await jellyfin.stop(true);
+    }
   });
 });

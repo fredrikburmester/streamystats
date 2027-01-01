@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
   closeConnection,
   db,
+  type ItemLimitsPolicy,
   itemLibraries,
   itemPeople,
   items,
@@ -55,7 +56,9 @@ const { login } = await import("@/lib/auth");
 const { getActorDetails } = await import("../actors");
 const { getStatisticsExclusions } = await import("../exclusions");
 const { getHistoryByFilters, getUserHistory } = await import("../history");
-const { getItemDetails, getSeasonsAndEpisodes } = await import("../items");
+const { getAlmostDoneSeries, getItemDetails, getSeasonsAndEpisodes } =
+  await import("../items");
+const { getMostWatchedItems } = await import("../statistics");
 const peopleStats = await import("../people-stats");
 const { globalSearch } = await import("../search");
 const { getSimilarSeries, getSimilarSeriesForItem } = await import(
@@ -66,8 +69,12 @@ const { getSimilarItemsForItem, getSimilarStatistics } = await import(
 );
 const { getUserTasteProfile } = await import("../taste-profile");
 const { getSimilarUsers } = await import("../user-similarity");
-const { getTotalWatchTimeForUsers, getUserGenreStats, getViewerUserId } =
-  await import("../users");
+const {
+  addUserOnSignIn,
+  getTotalWatchTimeForUsers,
+  getUserGenreStats,
+  getViewerUserId,
+} = await import("../users");
 const { getWatchlistsForUser } = await import("../watchlists");
 const { getWrappedData } = await import("../wrapped");
 const { GET: getRecommendations, POST: postRecommendations } = await import(
@@ -626,31 +633,110 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
     expect(await watchlist(unlisted)).toEqual([]);
   });
 
-  test("a series lists only the episodes a user's item limits allow", async () => {
-    const isHiddenEpisode = and(
-      eq(userVisibleItems.userId, limited),
-      eq(userVisibleItems.itemId, id("episode-Kids-2")),
-    );
-    await db.delete(userVisibleItems).where(isHiddenEpisode);
-    const episodes = async (viewerUserId?: string) =>
-      (
-        await getSeasonsAndEpisodes({
-          serverId: server.id,
-          seriesId: id("show-Kids"),
-          viewerUserId,
-        })
-      ).flatMap((season) => season.episodes.map((episode) => episode.name));
-    try {
-      expect(await episodes(limited)).toEqual(["Kids episode 1"]);
-      expect(await episodes(unlisted)).toEqual([]);
-      expect(await episodes()).toEqual(["Kids episode 1", "Kids episode 2"]);
-    } finally {
-      await db.insert(userVisibleItems).values({
+  describe("when a series and its episodes have ratings of their own", () => {
+    const visibleItem = (itemId: string) => ({
+      serverId: server.id,
+      userId: limited,
+      itemId,
+    });
+    const hide = (itemId: string) =>
+      db
+        .delete(userVisibleItems)
+        .where(
+          and(
+            eq(userVisibleItems.userId, limited),
+            eq(userVisibleItems.itemId, itemId),
+          ),
+        );
+
+    test("a series' page leaves out its hidden episodes", async () => {
+      const page = async (viewerUserId?: string) => {
+        const title = { serverId: server.id, viewerUserId };
+        const seriesId = id("show-Kids");
+        const details = await getItemDetails({
+          ...title,
+          itemId: seriesId,
+          userId: limited,
+        });
+        return {
+          listed: (await getSeasonsAndEpisodes({ ...title, seriesId })).flatMap(
+            (season) => season.episodes.map(({ name }) => name),
+          ),
+          played: [
+            ...new Set(
+              details?.watchHistory.map(({ session }) => session.itemName),
+            ),
+          ].sort(),
+          total: details?.episodeStats?.totalEpisodes,
+          views: details?.totalViews,
+        };
+      };
+      const both = ["Kids episode 1", "Kids episode 2"];
+      await hide(id("episode-Kids-2"));
+      try {
+        expect(await page(limited)).toEqual({
+          listed: ["Kids episode 1"],
+          played: ["Kids episode 1"],
+          total: 1,
+          views: 2,
+        });
+        expect(await page()).toEqual({
+          listed: both,
+          played: both,
+          total: 2,
+          views: 4,
+        });
+      } finally {
+        await db
+          .insert(userVisibleItems)
+          .values(visibleItem(id("episode-Kids-2")));
+      }
+    });
+
+    test("a hidden series isn't named through an episode they can see", async () => {
+      const year = { serverId: server.id, userId: limited, year: 2026 };
+      const named = async (viewerUserId?: string) =>
+        JSON.stringify([
+          (await getMostWatchedItems({ ...year, viewerUserId })).Series,
+          (await getWrappedData({ ...year, viewerUserId })).topItems.series,
+          await getAlmostDoneSeries({
+            ...year,
+            minPercent: 0,
+            maxPercent: 100,
+            viewerUserId,
+          }),
+        ]).includes("Kids show");
+      await hide(id("show-Kids"));
+      try {
+        expect(await named(limited)).toBe(false);
+        expect(await named()).toBe(true);
+      } finally {
+        await db.insert(userVisibleItems).values(visibleItem(id("show-Kids")));
+      }
+    });
+  });
+
+  test("someone new has their item limits from the moment they sign in", async () => {
+    const signIn = async (name: string, policy: ItemLimitsPolicy) => {
+      await addUserOnSignIn({
         serverId: server.id,
-        userId: limited,
-        itemId: id("episode-Kids-2"),
+        user: {
+          Id: id(name),
+          Name: name,
+          Policy: { IsAdministrator: false, EnableAllFolders: true, ...policy },
+        },
       });
-    }
+      const { items: found } = await globalSearch(
+        server.id,
+        "film",
+        id(name),
+        {},
+        id(name),
+      );
+      return groupsIn(found);
+    };
+    expect(await signIn("new-kid", { MaxParentalRating: 7 })).toEqual([]);
+    expect(await signIn("new-adult", {})).toEqual(["Kids", "Shared", "Adult"]);
   });
 
   test("a person's page lists only titles the viewer can open", async () => {

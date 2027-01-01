@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
   db,
   items,
@@ -9,33 +9,16 @@ import {
   userVisibleItems,
 } from "@streamystats/database";
 import { formatError } from "../../utils/format-error";
-import { JellyfinClient, type JellyfinUserPolicy } from "../client";
+import { JellyfinClient } from "../client";
 
 const BATCH_SIZE = 1000;
 
 // Listing a whole library is heavy, and ratings and tags seldom change
 const MAX_AGE_MS = 60 * 60 * 1000;
 
-/**
- * A user's limits on single items, or null without any. Admins see everything
- * in Streamystats, so theirs don't count.
- */
-export function getItemLimits(
-  policy: JellyfinUserPolicy = {}
-): UserItemLimits | null {
-  const limits: UserItemLimits = {
-    maxParentalRating: policy.MaxParentalRating ?? null,
-    maxParentalSubRating: policy.MaxParentalSubRating ?? null,
-    blockUnratedItems: [...(policy.BlockUnratedItems ?? [])].sort(),
-    blockedTags: [...(policy.BlockedTags ?? [])].sort(),
-    allowedTags: [...(policy.AllowedTags ?? [])].sort(),
-    blockedMediaFolders: [...(policy.BlockedMediaFolders ?? [])].sort(),
-  };
-  const hasLimits = Object.values(limits).some((limit) =>
-    Array.isArray(limit) ? limit.length > 0 : limit !== null
-  );
-  return hasLimits && !policy.IsAdministrator ? limits : null;
-}
+// One user's list can fail by itself, but after this many in a row Jellyfin is
+// down or too slow, and each try can take minutes
+const MAX_FAILURES_IN_A_ROW = 2;
 
 function isLimitedUser({
   serverId,
@@ -48,35 +31,6 @@ function isLimitedUser({
     eq(userItemLimits.serverId, serverId),
     eq(userItemLimits.userId, userId)
   );
-}
-
-/**
- * Records a user's limits. When they changed, the list of what the user may see
- * goes with the old ones: they see nothing until the next syncVisibleItems.
- */
-export async function saveItemLimits({
-  serverId,
-  userId,
-  policy,
-}: {
-  serverId: number;
-  userId: string;
-  policy: JellyfinUserPolicy | undefined;
-}): Promise<void> {
-  const limits = getItemLimits(policy);
-  const isUser = isLimitedUser({ serverId, userId });
-  const [saved] = await db
-    .select({ limits: userItemLimits.limits })
-    .from(userItemLimits)
-    .where(isUser);
-  if (isDeepStrictEqual(saved?.limits ?? null, limits)) return;
-
-  await db.transaction(async (tx) => {
-    await tx.delete(userItemLimits).where(isUser);
-    if (limits) {
-      await tx.insert(userItemLimits).values({ serverId, userId, limits });
-    }
-  });
 }
 
 /**
@@ -108,9 +62,12 @@ export async function syncVisibleItems({
               )
             )
       )
-    );
+    )
+    // Who has no list yet sees nothing, so they go first
+    .orderBy(sql`${asc(userItemLimits.itemsSyncedAt)} NULLS FIRST`);
 
   const errors: string[] = [];
+  let failuresInARow = 0;
   for (const user of limitedUsers) {
     try {
       const itemIds = await client.getVisibleItemIds(user.id);
@@ -120,6 +77,7 @@ export async function syncVisibleItems({
         limits: user.limits,
         itemIds,
       });
+      failuresInARow = 0;
     } catch (error) {
       console.error(
         `[visible-items-sync] server=${server.name} userId=${user.id} status=error error=${formatError(
@@ -132,6 +90,8 @@ export async function syncVisibleItems({
         .set({ itemsSyncedAt: null })
         .where(isLimitedUser({ serverId: server.id, userId: user.id }));
       errors.push(`Visible items of user ${user.id}: ${formatError(error)}`);
+      failuresInARow += 1;
+      if (failuresInARow === MAX_FAILURES_IN_A_ROW) break;
     }
   }
   return errors;
@@ -158,22 +118,45 @@ async function replaceVisibleItems({
       .for("update");
     if (!isDeepStrictEqual(current?.limits, limits)) return;
 
-    // Jellyfin no longer lists deleted items, but their plays stay in the
-    // history of those who could see them
-    await tx.delete(userVisibleItems).where(
-      and(
-        eq(userVisibleItems.serverId, serverId),
-        eq(userVisibleItems.userId, userId),
-        inArray(
-          userVisibleItems.itemId,
-          tx
-            .select({ id: items.id })
-            .from(items)
-            .where(and(eq(items.serverId, serverId), isNull(items.deletedAt)))
+    // Only the difference is written: a list can have tens of thousands of
+    // rows, and is mostly the same as an hour ago. Jellyfin doesn't list
+    // deleted items, but their plays stay in the history of those who could
+    // see them, so their rows are left alone.
+    const recorded = await tx
+      .select({ itemId: userVisibleItems.itemId, deletedAt: items.deletedAt })
+      .from(userVisibleItems)
+      .innerJoin(
+        items,
+        and(
+          eq(items.serverId, userVisibleItems.serverId),
+          eq(items.id, userVisibleItems.itemId)
         )
       )
-    );
-    for (let i = 0; i < itemIds.length; i += BATCH_SIZE) {
+      .where(
+        and(
+          eq(userVisibleItems.serverId, serverId),
+          eq(userVisibleItems.userId, userId)
+        )
+      );
+    const listedIds = new Set(itemIds);
+    const recordedIds = new Set(recorded.map((row) => row.itemId));
+    const goneIds = recorded
+      .filter((row) => row.deletedAt === null && !listedIds.has(row.itemId))
+      .map((row) => row.itemId);
+    const newIds = [...listedIds].filter((id) => !recordedIds.has(id));
+
+    for (let i = 0; i < goneIds.length; i += BATCH_SIZE) {
+      await tx
+        .delete(userVisibleItems)
+        .where(
+          and(
+            eq(userVisibleItems.serverId, serverId),
+            eq(userVisibleItems.userId, userId),
+            inArray(userVisibleItems.itemId, goneIds.slice(i, i + BATCH_SIZE))
+          )
+        );
+    }
+    for (let i = 0; i < newIds.length; i += BATCH_SIZE) {
       // Reads from the items table: an item without a row yet is left for the
       // next run
       await tx
@@ -189,7 +172,7 @@ async function replaceVisibleItems({
             .where(
               and(
                 eq(items.serverId, serverId),
-                inArray(items.id, itemIds.slice(i, i + BATCH_SIZE))
+                inArray(items.id, newIds.slice(i, i + BATCH_SIZE))
               )
             )
         )

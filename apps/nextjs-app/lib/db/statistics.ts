@@ -21,6 +21,7 @@ import { getStatisticsExclusions } from "./exclusions";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 import { atTimezone, getServerTimezone } from "./server-time";
 import { toSessionDateRange } from "./session-date-range";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 interface ItemWithStats extends ItemSummary {
   totalPlayCount: number;
@@ -48,6 +49,7 @@ export async function getMostWatchedItems({
 }): Promise<MostWatchedItems> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
 
   // Get exclusion settings
@@ -192,7 +194,8 @@ export async function getMostWatchedItems({
           eq(items.serverId, Number(serverId)),
           inArray(items.id, seriesIds),
           eq(items.type, "Series"),
-          eq(items.serverId, Number(serverId)),
+          // A series can be hidden while an episode of it isn't
+          itemLibraryExclusion,
         ),
       );
 
@@ -244,6 +247,7 @@ export async function getWatchTimePerType({
   viewerUserId?: string;
 }): Promise<WatchTimePerType> {
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   // Get exclusion settings
   const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
     serverId,
@@ -392,6 +396,7 @@ export async function getWatchTimeByLibrary({
   viewerUserId?: string;
 }): Promise<LibraryWatchTime> {
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   // Get exclusion settings
   const { userExclusion, librariesTableExclusion } =
     await getStatisticsExclusions(serverId, viewerUserId);
@@ -483,6 +488,7 @@ export async function getMostWatchedDay({
   viewerUserId?: string;
 }): Promise<MostWatchedDay | null> {
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   // Get exclusion settings
   const { userExclusion, itemLibraryExclusion } = await getStatisticsExclusions(
     serverId,
@@ -554,6 +560,7 @@ export async function getMostActiveUsersDay({
   viewerUserId?: string;
 }): Promise<MostActiveUsersDay | null> {
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   // Get exclusion settings
   const { userExclusion } = await getStatisticsExclusions(
     serverId,

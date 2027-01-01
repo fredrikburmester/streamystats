@@ -1,7 +1,7 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
 import Bottleneck from "bottleneck";
 import pRetry from "p-retry";
-import { Server } from "@streamystats/database";
+import { type ItemLimitsPolicy, Server } from "@streamystats/database";
 import { JellyfinSession } from "./types";
 import { getInternalUrl } from "../utils/server-url";
 import { STREAMYSTATS_VERSION } from "../utils/version";
@@ -15,7 +15,7 @@ export interface JellyfinConfig {
 }
 
 /** Permission flags live under UserDto.Policy; Jellyfin never returns them at the top level. */
-export interface JellyfinUserPolicy {
+export interface JellyfinUserPolicy extends ItemLimitsPolicy {
   IsAdministrator?: boolean;
   IsHidden?: boolean;
   IsDisabled?: boolean;
@@ -45,12 +45,6 @@ export interface JellyfinUserPolicy {
   AuthenticationProviderId?: string;
   PasswordResetProviderId?: string;
   SyncPlayAccess?: string;
-  MaxParentalRating?: number | null;
-  MaxParentalSubRating?: number | null;
-  BlockUnratedItems?: string[] | null;
-  BlockedTags?: string[] | null;
-  AllowedTags?: string[] | null;
-  BlockedMediaFolders?: string[] | null;
 }
 
 export interface JellyfinUser {

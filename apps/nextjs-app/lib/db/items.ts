@@ -139,25 +139,52 @@ export const getItemDetails = async ({
   // Every number below leaves out excluded users, so they add up. Library
   // exclusions are not applied: they hide an item from lists and totals, while
   // its own page, opened by link, would only show misleading zeros.
-  const totalStats = await getItemTotalStats({ serverId, itemId, userId });
-  const watchDates = await getItemWatchDates({ serverId, itemId, userId });
+  const totalStats = await getItemTotalStats({
+    serverId,
+    itemId,
+    userId,
+    viewerUserId,
+  });
+  const watchDates = await getItemWatchDates({
+    serverId,
+    itemId,
+    userId,
+    viewerUserId,
+  });
   const completionRate = await getItemCompletionRate({
     serverId,
     itemId,
     userId,
+    viewerUserId,
   });
-  const usersWatched = await getItemUserStats({ serverId, itemId, userId });
-  const watchHistory = await getItemWatchHistory({ serverId, itemId, userId });
+  const usersWatched = await getItemUserStats({
+    serverId,
+    itemId,
+    userId,
+    viewerUserId,
+  });
+  const watchHistory = await getItemWatchHistory({
+    serverId,
+    itemId,
+    userId,
+    viewerUserId,
+  });
   const watchCountByMonth = await getItemWatchCountByMonth({
     serverId,
     itemId,
     userId,
+    viewerUserId,
   });
 
   // Get episode stats if this is a series
   let episodeStats: SeriesEpisodeStats | undefined;
   if (item.type === "Series") {
-    episodeStats = await getSeriesEpisodeStats({ serverId, itemId, userId });
+    episodeStats = await getSeriesEpisodeStats({
+      serverId,
+      itemId,
+      userId,
+      viewerUserId,
+    });
   }
 
   return {
@@ -175,15 +202,34 @@ export const getItemDetails = async ({
 };
 
 /**
+ * What a viewer may see of a title whose own page they can open. An episode can
+ * have a rating of its own, and be hidden while its series isn't. Server
+ * exclusions alone don't apply on that page.
+ */
+async function getViewerItemCondition({
+  serverId,
+  viewerUserId,
+}: {
+  serverId: number;
+  viewerUserId: string | undefined;
+}): Promise<SQL | undefined> {
+  const { isViewerRestricted, itemLibraryExclusion } =
+    await getStatisticsExclusions(serverId, viewerUserId);
+  return isViewerRestricted ? itemLibraryExclusion : undefined;
+}
+
+/**
  * Get the IDs that plays of an item are recorded under. Jellyfin only plays
  * episodes, never a series or season itself, so those resolve to their episodes.
  */
 export const getPlayedItemIds = async ({
   serverId,
   item,
+  viewerUserId,
 }: {
   serverId: number;
   item: Pick<Item, "id" | "type" | "seriesId">;
+  viewerUserId?: string;
 }): Promise<string[]> => {
   if (item.type !== "Series" && item.type !== "Season") {
     return [item.id];
@@ -202,6 +248,9 @@ export const getPlayedItemIds = async ({
     if (item.seriesId) conditions.push(eq(items.seriesId, item.seriesId));
   }
 
+  const access = await getViewerItemCondition({ serverId, viewerUserId });
+  if (access) conditions.push(access);
+
   const episodes = await db
     .select({ id: items.id })
     .from(items)
@@ -219,10 +268,12 @@ export const getItemTotalStats = async ({
   serverId,
   itemId,
   userId,
+  viewerUserId,
 }: {
   serverId: number;
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
 }): Promise<{ total_views: number; total_watch_time: number }> => {
   // The item's type decides which plays count towards it
   const item = await db.query.items.findFirst({
@@ -233,7 +284,11 @@ export const getItemTotalStats = async ({
     return { total_views: 0, total_watch_time: 0 };
   }
 
-  const itemIdsToQuery = await getPlayedItemIds({ serverId, item });
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId,
+    item,
+    viewerUserId,
+  });
   if (itemIdsToQuery.length === 0) {
     return { total_views: 0, total_watch_time: 0 };
   }
@@ -270,10 +325,12 @@ export const getItemWatchDates = async ({
   serverId,
   itemId,
   userId,
+  viewerUserId,
 }: {
   serverId: number;
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
 }): Promise<{ first_watched: string | null; last_watched: string | null }> => {
   // The item's type decides which plays count towards it
   const item = await db.query.items.findFirst({
@@ -284,7 +341,11 @@ export const getItemWatchDates = async ({
     return { first_watched: null, last_watched: null };
   }
 
-  const itemIdsToQuery = await getPlayedItemIds({ serverId, item });
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId,
+    item,
+    viewerUserId,
+  });
   if (itemIdsToQuery.length === 0) {
     return { first_watched: null, last_watched: null };
   }
@@ -321,10 +382,12 @@ export const getItemCompletionRate = async ({
   serverId,
   itemId,
   userId,
+  viewerUserId,
 }: {
   serverId: number;
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
 }): Promise<number> => {
   // The item's type decides which plays count towards it
   const item = await db.query.items.findFirst({
@@ -335,7 +398,11 @@ export const getItemCompletionRate = async ({
     return 0;
   }
 
-  const itemIdsToQuery = await getPlayedItemIds({ serverId, item });
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId,
+    item,
+    viewerUserId,
+  });
   if (itemIdsToQuery.length === 0) {
     return 0;
   }
@@ -367,10 +434,12 @@ export const getItemCompletionRate = async ({
 export const getItemUserStats = async ({
   itemId,
   userId,
+  viewerUserId,
   serverId,
 }: {
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
   serverId: number;
 }): Promise<ItemUserStats[]> => {
   // The item's type decides which plays count towards it
@@ -387,7 +456,11 @@ export const getItemUserStats = async ({
     ? await getStatisticsExclusions(serverId)
     : { userExclusion: undefined };
 
-  const itemIdsToQuery = await getPlayedItemIds({ serverId, item });
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId,
+    item,
+    viewerUserId,
+  });
   if (itemIdsToQuery.length === 0) {
     return [];
   }
@@ -553,11 +626,13 @@ export const getItemWatchHistory = async ({
   serverId,
   itemId,
   userId,
+  viewerUserId,
   limit = 50,
 }: {
   serverId: number;
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
   limit?: number;
 }): Promise<ItemWatchHistory[]> => {
   // The item's type decides which plays count towards it
@@ -569,7 +644,11 @@ export const getItemWatchHistory = async ({
     return [];
   }
 
-  const itemIdsToQuery = await getPlayedItemIds({ serverId, item });
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId,
+    item,
+    viewerUserId,
+  });
   if (itemIdsToQuery.length === 0) {
     return [];
   }
@@ -620,10 +699,12 @@ export const getItemWatchCountByMonth = async ({
   serverId,
   itemId,
   userId,
+  viewerUserId,
 }: {
   serverId: number;
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
 }): Promise<ItemWatchCountByMonth[]> => {
   // The item's type decides which plays count towards it
   const item = await db.query.items.findFirst({
@@ -634,7 +715,11 @@ export const getItemWatchCountByMonth = async ({
     return [];
   }
 
-  const itemIdsToQuery = await getPlayedItemIds({ serverId, item });
+  const itemIdsToQuery = await getPlayedItemIds({
+    serverId,
+    item,
+    viewerUserId,
+  });
   if (itemIdsToQuery.length === 0) {
     return [];
   }
@@ -689,10 +774,12 @@ export const getSeriesEpisodeStats = async ({
   serverId,
   itemId,
   userId,
+  viewerUserId,
 }: {
   serverId: number;
   itemId: string;
   userId?: string;
+  viewerUserId?: string;
 }): Promise<SeriesEpisodeStats> => {
   // Get all episodes for this series
   const allEpisodes = await db
@@ -709,6 +796,7 @@ export const getSeriesEpisodeStats = async ({
         eq(items.seriesId, itemId),
         isNotNull(items.parentIndexNumber),
         isNotNull(items.indexNumber),
+        await getViewerItemCondition({ serverId, viewerUserId }),
       ),
     );
 
@@ -787,8 +875,6 @@ export const getSeasonsAndEpisodes = async ({
   includeDeleted?: boolean;
   viewerUserId?: string;
 }): Promise<SeasonEpisode[]> => {
-  const { isViewerRestricted, itemLibraryExclusion } =
-    await getStatisticsExclusions(serverId, viewerUserId);
   const conditions: SQL[] = [
     eq(items.serverId, serverId),
     eq(items.type, "Episode"),
@@ -800,11 +886,8 @@ export const getSeasonsAndEpisodes = async ({
   // soft-deletes the old one, which would otherwise sit next to its
   // replacement in the season.
   if (!includeDeleted) conditions.push(isNull(items.deletedAt));
-  // An episode can have a rating of its own, and be hidden while its series
-  // isn't. As in getItemDetails, server exclusions alone don't apply here.
-  if (isViewerRestricted && itemLibraryExclusion) {
-    conditions.push(itemLibraryExclusion);
-  }
+  const access = await getViewerItemCondition({ serverId, viewerUserId });
+  if (access) conditions.push(access);
 
   const allEpisodes = await db
     .select(itemSummaryColumns)

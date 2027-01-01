@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db, users, Server } from "@streamystats/database";
+import { db, saveItemLimits, users, Server } from "@streamystats/database";
 import { JellyfinClient, JellyfinUser } from "../client";
 import {
   SyncMetricsTracker,
@@ -10,7 +10,7 @@ import pMap from "p-map";
 import { formatSyncLogLine } from "./sync-log";
 import { formatError } from "../../utils/format-error";
 import { mapJellyfinUser } from "./user-mapping";
-import { saveItemLimits, syncVisibleItems } from "./visible-items";
+import { syncVisibleItems } from "./visible-items";
 
 export interface UserSyncOptions {
   batchSize?: number;
@@ -165,22 +165,28 @@ async function processUser(
 
   const userData = mapJellyfinUser(jellyfinUser, serverId);
 
-  // Upsert user (insert or update if exists)
-  await db
-    .insert(users)
-    .values(userData)
-    .onConflictDoUpdate({
-      target: users.id,
-      set: {
-        ...userData,
-        updatedAt: new Date(),
-      },
-    });
+  await db.transaction(async (tx) => {
+    // Upsert user (insert or update if exists)
+    await tx
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      });
 
-  await saveItemLimits({
-    serverId,
-    userId: jellyfinUser.Id,
-    policy: jellyfinUser.Policy,
+    // Without a policy the limits are unknown, which isn't the same as none
+    if (jellyfinUser.Policy) {
+      await saveItemLimits({
+        tx,
+        serverId,
+        userId: jellyfinUser.Id,
+        policy: jellyfinUser.Policy,
+      });
+    }
   });
 
   metrics.incrementDatabaseOperations();

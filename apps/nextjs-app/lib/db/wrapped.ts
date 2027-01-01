@@ -33,6 +33,7 @@ import { genresOrSeriesGenres } from "./item-genres";
 import { countWatches } from "./rewatches";
 import { type ItemSummary, itemSummaryColumns } from "./row-columns";
 import { atTimezone, getServerTimezone } from "./server-time";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 // =============================================================================
 // Types
@@ -270,6 +271,7 @@ export async function getWrappedOverview(
 ): Promise<WrappedOverview> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(
     `wrapped-overview-${params.serverId}-${params.userId}-${params.year}`,
@@ -437,6 +439,7 @@ export async function getWrappedTopItems(
 ): Promise<WrappedTopItems> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(
     `wrapped-top-items-${params.serverId}-${params.userId}-${params.year}`,
@@ -561,7 +564,8 @@ export async function getWrappedTopItems(
           eq(items.serverId, Number(serverId)),
           inArray(items.id, seriesIds),
           eq(items.type, "Series"),
-          eq(items.serverId, serverId),
+          // A series can be hidden while an episode of it isn't
+          itemLibraryExclusion,
         ),
       );
 
@@ -592,6 +596,7 @@ export async function getWrappedGenreStats(
 ): Promise<WrappedGenres> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(`wrapped-genres-${params.serverId}-${params.userId}-${params.year}`);
 
@@ -663,6 +668,7 @@ export async function getWrappedPeopleStats(
 ): Promise<WrappedPeopleStats> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(`wrapped-people-${params.serverId}-${params.userId}-${params.year}`);
 
@@ -831,6 +837,7 @@ export async function getWrappedActivityPatterns(
 ): Promise<WrappedActivityPatterns> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(
     `wrapped-activity-${params.serverId}-${params.userId}-${params.year}`,
@@ -1017,6 +1024,7 @@ export async function getWrappedTypeBreakdown(
 ): Promise<TypeBreakdown> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(
     `wrapped-type-breakdown-${params.serverId}-${params.userId}-${params.year}`,
@@ -1087,6 +1095,7 @@ export async function getWrappedRewatchStats(
 ): Promise<RewatchStats> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(
     `wrapped-rewatch-${params.serverId}-${params.userId}-${params.year}`,
@@ -1198,6 +1207,7 @@ export async function getWrappedGenrePercentiles(
 ): Promise<GenrePercentile[]> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(
     `wrapped-percentiles-${params.serverId}-${params.userId}-${params.year}`,
@@ -1346,6 +1356,7 @@ export async function getWrappedData(
 ): Promise<WrappedData> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(params.viewerUserId);
   getCacheLifeForYear(params.year);
   cacheTag(`wrapped-data-${params.serverId}-${params.userId}-${params.year}`);
 

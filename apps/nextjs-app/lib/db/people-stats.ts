@@ -20,6 +20,7 @@ import {
 import { cacheLife, cacheTag } from "next/cache";
 import { creditedItemId } from "./episode-credits";
 import { getStatisticsExclusions } from "./exclusions";
+import { cacheLifeForViewer } from "./viewer-cache";
 
 export interface PersonStats {
   id: string;
@@ -66,6 +67,7 @@ export async function getTopPeopleByLibraryPresence(
 ): Promise<PersonLibraryStats[]> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
 
   const serverIdNum = Number(serverId);
@@ -212,6 +214,7 @@ export async function getTopPeopleByWatchTime(
 ): Promise<PersonStats[]> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
   const serverIdNum = Number(serverId);
 
@@ -393,6 +396,7 @@ export async function getTopPeopleByPlayCount(
 ): Promise<PersonStats[]> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
 
   const serverIdNum = Number(serverId);
@@ -583,6 +587,7 @@ export async function getTopDirectorActorCombinations(
 ): Promise<DirectorActorCombination[]> {
   "use cache";
   cacheTag("user-analytics");
+  cacheLifeForViewer(viewerUserId);
   cacheLife("hours");
 
   const serverIdNum = Number(serverId);
