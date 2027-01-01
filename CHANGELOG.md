@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.23.10](https://github.com/fredrikburmester/streamystats/compare/v2.23.9...v2.23.10) (2027-01-01)
+
+
+### Bug Fixes
+
+* fit the pages on phones ([#709](https://github.com/fredrikburmester/streamystats/issues/709)) ([77c82e1](https://github.com/fredrikburmester/streamystats/commit/77c82e19fefd6ae1dfb3c46d718b57086ac11f91))
+* sync which items each user can see ([#708](https://github.com/fredrikburmester/streamystats/issues/708)) ([5744ca0](https://github.com/fredrikburmester/streamystats/commit/5744ca009f5b775ec67e88dd03720f033f89d694))
+
 ## [2.23.9](https://github.com/fredrikburmester/streamystats/compare/v2.23.8...v2.23.9) (2026-12-31)
 
 
