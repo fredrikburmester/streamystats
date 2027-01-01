@@ -1025,6 +1025,62 @@ export const itemLibraries = pgTable(
   ]
 );
 
+export interface UserItemLimits {
+  maxParentalRating: number | null;
+  maxParentalSubRating: number | null;
+  blockUnratedItems: string[];
+  blockedTags: string[];
+  allowedTags: string[];
+  blockedMediaFolders: string[];
+}
+
+// Users that Jellyfin hides single items from, by age rating or tag. They only
+// see what userVisibleItems lists for them. Kept out of the users table, whose
+// rows go to the browser in places.
+export const userItemLimits = pgTable(
+  "user_item_limits",
+  {
+    serverId: integer("server_id").notNull(),
+    userId: text("user_id").notNull(),
+    limits: jsonb("limits").$type<UserItemLimits>().notNull(),
+    // null until their items have been listed once
+    itemsSyncedAt: timestamp("items_synced_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.serverId, table.userId] }),
+    foreignKey({
+      name: "user_item_limits_users_server_fk",
+      columns: [table.serverId, table.userId],
+      foreignColumns: [users.serverId, users.id],
+    }).onDelete("cascade"),
+  ]
+);
+
+// Jellyfin decides what is in here: ratings and tags are inherited and ranked
+// per country, so they aren't judged by Streamystats.
+export const userVisibleItems = pgTable(
+  "user_visible_items",
+  {
+    serverId: integer("server_id").notNull(),
+    userId: text("user_id").notNull(),
+    itemId: text("item_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.serverId, table.userId, table.itemId] }),
+    foreignKey({
+      name: "user_visible_items_user_item_limits_fk",
+      columns: [table.serverId, table.userId],
+      foreignColumns: [userItemLimits.serverId, userItemLimits.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "user_visible_items_items_server_fk",
+      columns: [table.serverId, table.itemId],
+      foreignColumns: [items.serverId, items.id],
+    }).onDelete("cascade"),
+    index("user_visible_items_item_idx").on(table.serverId, table.itemId),
+  ]
+);
+
 // Define relationships
 export const serversRelations = relations(servers, ({ many }) => ({
   libraries: many(libraries),

@@ -344,6 +344,13 @@
       "when": 1798653974456,
       "tag": "0048_cloudy_silvermane",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798780236980,
+      "tag": "0049_user_item_limits",
+      "breakpoints": true
     }
   ]
 }

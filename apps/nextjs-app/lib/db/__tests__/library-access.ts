@@ -20,7 +20,9 @@ import {
   type Server,
   servers,
   sessions,
+  userItemLimits,
   users,
+  userVisibleItems,
   watchlistItems,
   watchlists,
 } from "@streamystats/database";
@@ -115,6 +117,10 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
   const homeLibrary = id("library-home");
 
   const restricted = id("restricted");
+  // Every library, but Jellyfin hides the Adult titles from them by age rating
+  const limited = id("limited");
+  // The same, before their titles have been listed
+  const unlisted = id("unlisted");
   const everything = id("everything");
   const admin = id("admin");
   const excluded = id("excluded");
@@ -191,10 +197,27 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
         enableAllFolders: false,
         enabledFolders: [kidsLibrary],
       },
+      { serverId, id: limited, name: "Limited" },
+      { serverId, id: unlisted, name: "Unlisted" },
       { serverId, id: everything, name: "Everything" },
       { serverId, id: admin, name: "Admin", isAdministrator: true },
       { serverId, id: excluded, name: "Excluded" },
     ]);
+
+    await db.insert(userItemLimits).values(
+      [limited, unlisted].map((userId) => ({
+        serverId,
+        userId,
+        limits: {
+          maxParentalRating: 10,
+          maxParentalSubRating: null,
+          blockUnratedItems: [],
+          blockedTags: [],
+          allowedTags: [],
+          blockedMediaFolders: [],
+        },
+      })),
+    );
 
     for (const [index, { name, libraryId }] of groups.entries()) {
       const base = {
@@ -249,6 +272,15 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
         })),
       ];
       await db.insert(items).values(fixtures);
+      if (name !== "Adult") {
+        await db.insert(userVisibleItems).values(
+          fixtures.map((item) => ({
+            serverId,
+            userId: limited,
+            itemId: item.id,
+          })),
+        );
+      }
       if (name === "Shared") {
         await db.insert(itemLibraries).values(
           fixtures.flatMap((item) =>
@@ -278,27 +310,28 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
         (item) => item.type === "Episode" || item.name.endsWith("seed"),
       );
       await db.insert(sessions).values(
-        [restricted, everything, admin, excluded].flatMap((userId) =>
-          played.flatMap((item) =>
-            [1, 2].map((play) => ({
-              id: `play-${play}-${userId}-${item.id}`,
-              serverId,
-              userId,
-              userName: userId,
-              itemId: item.id,
-              itemName: item.name,
-              seriesId: "seriesId" in item ? item.seriesId : null,
-              playDuration: 600,
-              startTime: new Date(`2026-01-0${play}T12:00:00Z`),
-              endTime: new Date(`2026-01-0${play}T13:00:00Z`),
-              percentComplete: 100,
-              completed: true,
-              isPaused: false,
-              isMuted: false,
-              isActive: false,
-              rawData: {},
-            })),
-          ),
+        [restricted, limited, unlisted, everything, admin, excluded].flatMap(
+          (userId) =>
+            played.flatMap((item) =>
+              [1, 2].map((play) => ({
+                id: `play-${play}-${userId}-${item.id}`,
+                serverId,
+                userId,
+                userName: userId,
+                itemId: item.id,
+                itemName: item.name,
+                seriesId: "seriesId" in item ? item.seriesId : null,
+                playDuration: 600,
+                startTime: new Date(`2026-01-0${play}T12:00:00Z`),
+                endTime: new Date(`2026-01-0${play}T13:00:00Z`),
+                percentComplete: 100,
+                completed: true,
+                isPaused: false,
+                isMuted: false,
+                isActive: false,
+                rawData: {},
+              })),
+            ),
         ),
       );
     }
@@ -492,8 +525,10 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
     ],
   ];
 
-  test.each(lists)("%s follow the viewer's libraries", async (_name, list) => {
+  test.each(lists)("%s follow the viewer's access", async (_name, list) => {
     expect(groupsIn(await list(restricted))).toEqual(["Kids", "Shared"]);
+    expect(groupsIn(await list(limited))).toEqual(["Kids", "Shared"]);
+    expect(groupsIn(await list(unlisted))).toEqual([]);
     expect(groupsIn(await list(unsynced))).toEqual([]);
     // Admins and API keys have no viewer; only server exclusions apply
     const forAdmins = ["Kids", "Shared", "Adult"];
@@ -561,6 +596,34 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
     const leaderboard = await UserLeaderboard({ server });
     expect(leaderboard.props.totalWatchTime[excluded]).toBe(0);
     expect(leaderboard.props.totalWatchTime[admin]).toBe(3 * 3 * 2 * 600);
+  });
+
+  test("a title's own page and watchlists follow a user's item limits", async () => {
+    const opens = async (name: Group, viewerUserId: string) =>
+      (await getItemDetails({
+        serverId: server.id,
+        itemId: id(`film-${name}`),
+        viewerUserId,
+      })) !== null;
+    expect(await opens("Kids", limited)).toBe(true);
+    expect(await opens("Adult", limited)).toBe(false);
+    expect(await opens("Kids", unlisted)).toBe(false);
+    expect(await opens("Adult", everything)).toBe(true);
+
+    const watchlist = async (userId: string) => {
+      session = as(userId);
+      return groupsIn(
+        await WatchlistPage({
+          params: Promise.resolve({
+            id: String(server.id),
+            watchlistId: String(publicList),
+          }),
+          searchParams: Promise.resolve({}),
+        }),
+      );
+    };
+    expect(await watchlist(limited)).toEqual(["Kids", "Shared"]);
+    expect(await watchlist(unlisted)).toEqual([]);
   });
 
   test("a person's page lists only titles the viewer can open", async () => {
@@ -688,6 +751,11 @@ describe.skipIf(!testUrl)("titles from libraries a user can't open", () => {
           groups: expected as Group[],
         });
       }
+    });
+
+    test("leave out titles hidden by a user's item limits", async () => {
+      const { libraries: _libraries, ...rest } = await answers(limited, false);
+      expect(groupsIn(rest)).toEqual(["Kids", "Shared"]);
     });
 
     test("name nothing to a user who isn't synced", async () => {

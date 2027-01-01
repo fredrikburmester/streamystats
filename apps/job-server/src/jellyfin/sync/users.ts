@@ -10,6 +10,7 @@ import pMap from "p-map";
 import { formatSyncLogLine } from "./sync-log";
 import { formatError } from "../../utils/format-error";
 import { mapJellyfinUser } from "./user-mapping";
+import { saveItemLimits, syncVisibleItems } from "./visible-items";
 
 export interface UserSyncOptions {
   batchSize?: number;
@@ -101,6 +102,8 @@ export async function syncUsers(
       );
     }
 
+    errors.push(...(await syncVisibleItems({ server, client })));
+
     const finalMetrics = metrics.finish();
     const data: UserSyncData = {
       usersProcessed: finalMetrics.usersProcessed,
@@ -173,6 +176,12 @@ async function processUser(
         updatedAt: new Date(),
       },
     });
+
+  await saveItemLimits({
+    serverId,
+    userId: jellyfinUser.Id,
+    policy: jellyfinUser.Policy,
+  });
 
   metrics.incrementDatabaseOperations();
   return isNewUser;

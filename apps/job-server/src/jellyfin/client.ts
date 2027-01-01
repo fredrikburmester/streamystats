@@ -45,6 +45,12 @@ export interface JellyfinUserPolicy {
   AuthenticationProviderId?: string;
   PasswordResetProviderId?: string;
   SyncPlayAccess?: string;
+  MaxParentalRating?: number | null;
+  MaxParentalSubRating?: number | null;
+  BlockUnratedItems?: string[] | null;
+  BlockedTags?: string[] | null;
+  AllowedTags?: string[] | null;
+  BlockedMediaFolders?: string[] | null;
 }
 
 export interface JellyfinUser {
@@ -613,6 +619,38 @@ export class JellyfinClient {
     }
 
     return allItems;
+  }
+
+  /**
+   * The IDs of every item Jellyfin shows a user, with their own limits applied.
+   */
+  async getVisibleItemIds(
+    userId: string,
+    pageSize: number = 5000
+  ): Promise<string[]> {
+    const ids: string[] = [];
+
+    while (true) {
+      const response = await this.makeRequest<ItemsResponse>("get", "/Items", {
+        params: {
+          UserId: userId,
+          Recursive: true,
+          // Otherwise a movie in a collection can be listed as the collection
+          CollapseBoxSetItems: false,
+          EnableImages: false,
+          EnableUserData: false,
+          SortBy: "DateCreated,SortName",
+          StartIndex: ids.length,
+          Limit: pageSize,
+        },
+      });
+
+      const page = response.Items || [];
+      ids.push(...page.map((item) => item.Id));
+      if (page.length === 0 || ids.length >= response.TotalRecordCount) {
+        return ids;
+      }
+    }
   }
 
   /**
