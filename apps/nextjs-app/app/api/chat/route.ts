@@ -127,7 +127,10 @@ export async function POST(req: Request) {
     }
 
     const tools = createChatTools(server.id, session.id, session.isAdmin);
-    const convertedMessages = await convertToModelMessages(messages);
+    const convertedMessages = await convertToModelMessages(messages, {
+      // A stopped reply can leave a lookup without a result, which providers refuse.
+      ignoreIncompleteToolCalls: true,
+    });
 
     const result = streamText({
       model,

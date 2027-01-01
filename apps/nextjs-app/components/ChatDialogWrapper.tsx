@@ -4,7 +4,6 @@ import { Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { User } from "@/lib/types";
 
 const ChatDialog = dynamic(
   () => import("./ChatDialog").then((mod) => mod.ChatDialog),
@@ -16,13 +15,11 @@ const ChatDialog = dynamic(
 
 interface ChatDialogWrapperProps {
   chatConfigured: boolean;
-  me?: User;
   server?: { url: string; internalUrl?: string | null };
 }
 
 export function ChatDialogWrapper({
   chatConfigured,
-  me,
   server,
 }: ChatDialogWrapperProps) {
   const [open, setOpen] = useState(false);
@@ -46,7 +43,6 @@ export function ChatDialogWrapper({
       {hasOpened && (
         <ChatDialog
           chatConfigured={chatConfigured}
-          me={me}
           server={server}
           open={open}
           onOpenChange={setOpen}

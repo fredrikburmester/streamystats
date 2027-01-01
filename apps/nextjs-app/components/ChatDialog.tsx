@@ -3,39 +3,19 @@
 import { useChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
+  isTextUIPart,
   lastAssistantMessageIsCompleteWithToolCalls,
+  type UIMessage,
 } from "ai";
-import {
-  AlertCircle,
-  Bot,
-  ExternalLink,
-  Film,
-  Sparkles,
-  Tv,
-} from "lucide-react";
+import { AlertCircle, ExternalLink, Film, Sparkles, Tv } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
-import {
-  Conversation,
-  ConversationContent,
-  ConversationScrollButton,
-} from "@/components/ai-elements/conversation";
-import { Loader } from "@/components/ai-elements/loader";
-import { Message, MessageContent } from "@/components/ai-elements/message";
-import {
-  PromptInput,
-  PromptInputFooter,
-  PromptInputSubmit,
-  PromptInputTextarea,
-} from "@/components/ai-elements/prompt-input";
-import {
-  Reasoning,
-  ReasoningContent,
-  ReasoningTrigger,
-} from "@/components/ai-elements/reasoning";
+import { ChatComposer } from "@/components/chat/ChatComposer";
+import { ChatSteps, ChatThinking } from "@/components/chat/ChatSteps";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,14 +29,21 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Message, MessageContent } from "@/components/ui/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@/components/ui/message-scroller";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { chatRehypePlugins } from "@/lib/ai/chat-markdown";
-import type { User } from "@/lib/types";
-import JellyfinAvatar from "./JellyfinAvatar";
+import { groupChatParts } from "@/lib/ai/chat-parts";
 
 interface ChatDialogProps {
   chatConfigured: boolean;
-  me?: User;
   server?: { url: string; internalUrl?: string | null };
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -100,9 +87,9 @@ function ItemCard({ item, serverId, server }: ItemCardProps) {
   return (
     <Link
       href={`/servers/${serverId}/library/${item.id}`}
-      className="inline-flex items-center gap-3 px-3 py-2 rounded-lg bg-card border border-border hover:bg-accent transition-colors group max-w-xs"
+      className="group inline-flex w-full max-w-xs items-center gap-3 rounded-2xl bg-muted/50 p-2 pr-3 align-top transition-colors hover:bg-muted"
     >
-      <div className="flex-shrink-0 w-10 h-14 rounded overflow-hidden bg-muted relative">
+      <div className="flex-shrink-0 w-10 h-14 rounded-lg overflow-hidden bg-muted relative">
         {imageUrl && !imageError ? (
           <Image
             src={imageUrl}
@@ -149,9 +136,63 @@ function ItemCard({ item, serverId, server }: ItemCardProps) {
   );
 }
 
+const SUGGESTIONS = [
+  "What's my most watched movie?",
+  "Recommend something new",
+  "Recently added movies",
+  "Top rated series",
+];
+
+function UserMessage({ message }: { message: UIMessage }) {
+  const text = message.parts
+    .filter(isTextUIPart)
+    .map((part) => part.text)
+    .join("\n");
+
+  return (
+    <Message align="end">
+      <MessageContent>
+        <Bubble align="end">
+          <BubbleContent>{text}</BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
+function AssistantMessage({
+  message,
+  isStreaming,
+  renderText,
+}: {
+  message: UIMessage;
+  isStreaming: boolean;
+  renderText: (text: string) => ReactNode;
+}) {
+  const groups = groupChatParts(message.parts);
+
+  return (
+    <Message>
+      <MessageContent>
+        {groups.map((group, index) =>
+          group.kind === "text" ? (
+            <div key={group.key}>{renderText(group.text)}</div>
+          ) : (
+            <ChatSteps
+              key={group.key}
+              steps={group.steps}
+              isRunning={isStreaming && index === groups.length - 1}
+            />
+          ),
+        )}
+        {isStreaming && groups.length === 0 && <ChatThinking />}
+      </MessageContent>
+    </Message>
+  );
+}
+
 export function ChatDialog({
   chatConfigured,
-  me,
   server,
   open: controlledOpen,
   onOpenChange: setControlledOpen,
@@ -173,7 +214,7 @@ export function ChatDialog({
     [serverId],
   );
 
-  const { messages, sendMessage, status, error } = useChat({
+  const { messages, sendMessage, regenerate, stop, status, error } = useChat({
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
   });
@@ -257,29 +298,17 @@ export function ChatDialog({
     return cache;
   }, [messages]);
 
-  useEffect(() => {
-    if (open && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [open]);
-
-  const handleSubmit = useCallback(
-    async (message: { text: string }) => {
-      if (!message.text.trim() || isLoading) return;
-      await sendMessage({ text: message.text });
+  const handleSend = useCallback(
+    (text: string) => {
+      if (!text.trim() || isLoading) return;
+      void sendMessage({ text });
     },
     [isLoading, sendMessage],
   );
 
   const markdownComponents = useMemo(
     () => ({
-      a: ({
-        href,
-        children,
-      }: {
-        href?: string;
-        children?: React.ReactNode;
-      }) => {
+      a: ({ href, children }: { href?: string; children?: ReactNode }) => {
         if (href?.startsWith("item://")) {
           const itemId = href.replace("item://", "");
           const cachedItem = itemsCache.get(itemId);
@@ -324,11 +353,11 @@ export function ChatDialog({
   );
 
   const renderMessageText = useCallback(
-    (text: string): React.ReactNode => (
+    (text: string): ReactNode => (
       <Streamdown
         components={markdownComponents}
         rehypePlugins={chatRehypePlugins}
-        className="size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+        className="w-full leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_ol]:list-outside [&_ol]:pl-6 [&_ul]:list-outside [&_ul]:pl-5"
       >
         {text}
       </Streamdown>
@@ -357,209 +386,91 @@ export function ChatDialog({
         </div>
       ) : (
         <>
-          <Conversation className="flex-1 min-h-0">
-            <ConversationContent className="gap-6 px-4 py-4">
-              {messages.length === 0 ? (
-                <div className="flex size-full flex-col items-center justify-center gap-4 p-8 text-center">
-                  <Sparkles className="h-12 w-12 text-muted-foreground" />
-                  <div className="space-y-2 text-center">
-                    <h3 className="font-semibold">
-                      Ask me about your media library
-                    </h3>
-                    <p className="text-sm text-muted-foreground max-w-sm mx-auto text-center">
-                      Try asking things like:
-                    </p>
-                    <div className="flex flex-wrap gap-2 justify-center pt-2">
-                      {[
-                        "What's my most watched movie?",
-                        "Recommend something new",
-                        "Recently added movies",
-                        "Top rated series",
-                      ].map((suggestion) => (
-                        <Button
-                          key={suggestion}
-                          variant="outline"
-                          size="sm"
-                          className="text-xs"
-                          onClick={() => handleSubmit({ text: suggestion })}
-                        >
-                          {suggestion}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                messages.map((message, messageIndex) => {
-                  const isLastMessage = messageIndex === messages.length - 1;
-
-                  return (
-                    <Message key={message.id} from={message.role}>
-                      <div className="flex gap-3">
-                        {message.role === "assistant" && (
-                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                            <Bot className="h-4 w-4 text-primary" />
-                          </div>
-                        )}
-                        <MessageContent className="flex-1">
-                          {message.parts.map((part, partIndex) => {
-                            if (part.type === "reasoning") {
-                              const reasoningPart = part as {
-                                type: "reasoning";
-                                text: string;
-                                state?: "streaming" | "done";
-                              };
-                              if (!reasoningPart.text.trim()) return null;
-                              return (
-                                <Reasoning
-                                  key={partIndex}
-                                  isStreaming={
-                                    reasoningPart.state === "streaming"
-                                  }
-                                >
-                                  <ReasoningTrigger />
-                                  <ReasoningContent>
-                                    {reasoningPart.text}
-                                  </ReasoningContent>
-                                </Reasoning>
-                              );
+          {messages.length === 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-y-auto p-6 text-center">
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-semibold tracking-tight">
+                  Ask me about your media library
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Try asking things like:
+                </p>
+              </div>
+              <div className="flex max-w-lg flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((suggestion) => (
+                  <Button
+                    key={suggestion}
+                    variant="secondary"
+                    size="sm"
+                    className="rounded-full px-4 font-normal"
+                    onClick={() => handleSend(suggestion)}
+                  >
+                    {suggestion}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <MessageScrollerProvider autoScroll>
+              <MessageScroller className="flex-1">
+                <MessageScrollerViewport>
+                  <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 pb-8 pt-4">
+                    {messages.map((message, messageIndex) => (
+                      <MessageScrollerItem
+                        key={message.id}
+                        messageId={message.id}
+                        scrollAnchor={message.role === "user"}
+                      >
+                        {message.role === "user" ? (
+                          <UserMessage message={message} />
+                        ) : (
+                          <AssistantMessage
+                            message={message}
+                            isStreaming={
+                              isLoading && messageIndex === messages.length - 1
                             }
-                            if (part.type === "text" && part.text.trim()) {
-                              return (
-                                <div key={partIndex}>
-                                  {renderMessageText(part.text)}
-                                </div>
-                              );
-                            }
-                            if (
-                              part.type.startsWith("tool-") ||
-                              part.type === "dynamic-tool"
-                            ) {
-                              const toolPart = part as {
-                                type: string;
-                                toolName?: string;
-                                state:
-                                  | "input-streaming"
-                                  | "input-available"
-                                  | "output-available"
-                                  | "output-error";
-                                toolCallId: string;
-                                input?: Record<string, unknown>;
-                                output?: unknown;
-                                errorText?: string;
-                              };
-                              const toolName =
-                                toolPart.toolName ||
-                                part.type.replace("tool-", "");
-                              const toolDisplayName = toolName
-                                .replace(/([A-Z])/g, " $1")
-                                .toLowerCase()
-                                .trim();
-
-                              switch (toolPart.state) {
-                                case "input-streaming":
-                                case "input-available":
-                                  return (
-                                    <div
-                                      key={partIndex}
-                                      className="flex items-center gap-2 text-xs text-muted-foreground py-1"
-                                    >
-                                      <Loader size={12} />
-                                      Looking up {toolDisplayName}...
-                                    </div>
-                                  );
-                                case "output-available":
-                                  return (
-                                    <div
-                                      key={partIndex}
-                                      className="flex items-center gap-2 text-xs text-muted-foreground py-1"
-                                    >
-                                      <span className="text-green-500">✓</span>
-                                      Found {toolDisplayName} data
-                                    </div>
-                                  );
-                                case "output-error":
-                                  return (
-                                    <div
-                                      key={partIndex}
-                                      className="flex items-center gap-2 text-xs text-destructive py-1"
-                                    >
-                                      <AlertCircle className="h-3 w-3" />
-                                      Error: {toolPart.errorText}
-                                    </div>
-                                  );
-                                default:
-                                  return null;
-                              }
-                            }
-                            return null;
-                          })}
-                          {isLoading &&
-                            isLastMessage &&
-                            message.role === "assistant" &&
-                            !message.parts.some(
-                              (p) => p.type === "text" && p.text.trim(),
-                            ) &&
-                            !message.parts.some((p) =>
-                              p.type.startsWith("tool-"),
-                            ) &&
-                            !message.parts.some(
-                              (p) => p.type === "reasoning",
-                            ) && (
-                              <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
-                                <Loader size={12} />
-                                Thinking...
-                              </div>
-                            )}
-                        </MessageContent>
-                        {message.role === "user" && me && server && (
-                          <JellyfinAvatar
-                            user={me}
-                            server={server}
-                            className="flex-shrink-0 w-8 h-8"
+                            renderText={renderMessageText}
                           />
                         )}
-                      </div>
-                    </Message>
-                  );
-                })
-              )}
-              {isLoading && messages[messages.length - 1]?.role === "user" && (
-                <Message from="assistant">
-                  <div className="flex gap-3">
-                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                      <Bot className="h-4 w-4 text-primary" />
-                    </div>
-                    <MessageContent>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Loader size={12} />
-                        Thinking...
-                      </div>
-                    </MessageContent>
-                  </div>
-                </Message>
-              )}
-            </ConversationContent>
-            <ConversationScrollButton />
-          </Conversation>
-
-          {error && (
-            <div className="px-4 py-2 bg-destructive/10 border-t border-destructive/20 shrink-0">
-              <p className="text-sm text-destructive">{error.message}</p>
-            </div>
+                      </MessageScrollerItem>
+                    ))}
+                    {isLoading && messages.at(-1)?.role === "user" && (
+                      <MessageScrollerItem messageId="thinking">
+                        <ChatThinking />
+                      </MessageScrollerItem>
+                    )}
+                  </MessageScrollerContent>
+                </MessageScrollerViewport>
+                <MessageScrollerButton />
+              </MessageScroller>
+            </MessageScrollerProvider>
           )}
 
-          <div className="p-4 border-t shrink-0">
-            <PromptInput onSubmit={handleSubmit} className="rounded-lg border">
-              <PromptInputTextarea
-                placeholder="Ask about your watch history..."
-                disabled={isLoading}
-              />
-              <PromptInputFooter>
-                <div />
-                <PromptInputSubmit status={status} disabled={isLoading} />
-              </PromptInputFooter>
-            </PromptInput>
+          <div className="mx-auto w-full max-w-3xl shrink-0 space-y-3 px-4 pb-4">
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-2xl bg-destructive/20 py-2 pl-4 pr-2 text-sm text-red-300"
+              >
+                <p className="max-h-32 min-w-0 flex-1 overflow-y-auto py-1.5 [overflow-wrap:anywhere]">
+                  {error.message}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 shrink-0 rounded-full"
+                  onClick={() => void regenerate()}
+                >
+                  Try again
+                </Button>
+              </div>
+            )}
+            <ChatComposer
+              inputRef={inputRef}
+              isLoading={isLoading}
+              onSend={handleSend}
+              onStop={() => void stop()}
+            />
           </div>
         </>
       )}
@@ -581,10 +492,13 @@ export function ChatDialog({
 
       {isMobile ? (
         <Drawer open={open} onOpenChange={setOpen}>
-          <DrawerContent className="h-[80vh] max-h-[900px] flex flex-col p-0 gap-0 overflow-hidden">
-            <DrawerHeader className="px-4 py-3 border-b shrink-0">
-              <DrawerTitle className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5" />
+          <DrawerContent
+            data-slot="chat-window"
+            className="h-[80vh] max-h-[900px] flex flex-col p-0 gap-0 overflow-hidden"
+          >
+            <DrawerHeader className="shrink-0 px-4 py-3">
+              <DrawerTitle className="flex items-center gap-2 text-base">
+                <Sparkles className="h-4 w-4" />
                 AI Assistant
               </DrawerTitle>
             </DrawerHeader>
@@ -593,10 +507,18 @@ export function ChatDialog({
         </Drawer>
       ) : (
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="max-w-2xl lg:max-w-4xl xl:max-w-5xl h-[80vh] max-h-[900px] flex flex-col p-0 gap-0 overflow-hidden">
-            <DialogHeader className="px-4 py-3 border-b shrink-0">
-              <DialogTitle className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5" />
+          <DialogContent
+            data-slot="chat-window"
+            className="flex h-[80vh] max-h-[900px] max-w-2xl flex-col gap-0 overflow-hidden p-0 sm:rounded-3xl lg:max-w-4xl"
+            onOpenAutoFocus={(event) => {
+              if (!inputRef.current) return;
+              event.preventDefault();
+              inputRef.current.focus();
+            }}
+          >
+            <DialogHeader className="shrink-0 px-4 py-3.5">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Sparkles className="h-4 w-4" />
                 AI Assistant
               </DialogTitle>
             </DialogHeader>
