@@ -132,18 +132,18 @@ export function SyncManager({ serverId }: SyncManagerProps) {
           ))}
         </ItemGroup>
 
-        <Item variant="muted" className="rounded-lg">
+        <Item variant="muted" className="rounded-lg max-sm:flex-wrap">
           <ItemMedia variant="icon">
             <BookOpen className="h-4 w-4" />
           </ItemMedia>
           <ItemContent>
             <ItemTitle>Full Sync</ItemTitle>
-            <ItemDescription>
+            <ItemDescription className="line-clamp-none">
               Syncs can take several minutes depending on library size. The sync
               runs in the background.
             </ItemDescription>
           </ItemContent>
-          <ItemActions>
+          <ItemActions className="max-sm:w-full max-sm:*:flex-1">
             <Button
               onClick={handleTriggerFullSync}
               disabled={isTriggering}

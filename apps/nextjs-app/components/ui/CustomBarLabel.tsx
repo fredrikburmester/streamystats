@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 
 interface CustomBarLabelProps {
   x?: number;
@@ -34,28 +34,30 @@ export const CustomBarLabel: React.FC<CustomBarLabelProps> = ({
   alwaysOutside = false,
 }) => {
   if (value === null || value === undefined || value === false) return null;
-  let displayValue = String(value);
+  const estimateWidth = (text: string) => text.length * fontSize * 0.6;
   const fixedMargin = 10;
-  let estLabelWidth = displayValue.length * (fontSize * 0.6);
-  // Mobile: only show percent
-  const [isMobile, setIsMobile] = React.useState(false);
-  React.useEffect(() => {
-    const checkMobile = () =>
-      setIsMobile(window.matchMedia("(max-width: 600px)").matches);
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
-  if (isMobile) {
-    // Extract percent from label (assumes ' - 35.9%' or ' — 35.9%')
-    const percentMatch = displayValue.match(/([\d.]+%)$/);
-    displayValue = percentMatch ? percentMatch[1] : displayValue;
-    estLabelWidth = displayValue.length * (fontSize * 0.6);
+  const maxWidth = (containerWidth ?? Number.POSITIVE_INFINITY) - fixedMargin;
+
+  let displayValue = String(value);
+  // Too long for the whole chart: shorten the name, never the value after it
+  if (estimateWidth(displayValue) > maxWidth) {
+    const [, name, suffix] = displayValue.match(/^(.*)( [-—] .*)$/) ?? [
+      "",
+      displayValue,
+      "",
+    ];
+    const room = Math.floor(maxWidth / (fontSize * 0.6)) - suffix.length - 1;
+    displayValue = `${name.slice(0, Math.max(room, 1))}…${suffix}`;
   }
-  const fitsInside = estLabelWidth <= width - 2 * offset;
-  const labelX = fitsInside && width >= 20 ? fixedMargin : x + width + offset;
+
+  const labelWidth = estimateWidth(displayValue);
+  const fitsInside = width >= 20 && labelWidth <= width - 2 * offset;
+  const fitsOutside = x + width + offset + labelWidth <= maxWidth;
+  // With no room beside the bar either, the label starts on it and runs past its end
+  const startsOnBar = fitsInside || !fitsOutside;
+  const labelX = startsOnBar ? fixedMargin : x + width + offset;
   const textAnchor = "start";
-  const labelFill = fitsInside && width >= 20 ? "#fff" : fill;
+  const labelFill = startsOnBar ? "#fff" : fill;
 
   return (
     <text

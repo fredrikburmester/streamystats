@@ -160,7 +160,7 @@ function JobsCardHeader() {
       <CardTitle>All Jobs</CardTitle>
       <CardDescription>
         Below are all jobs that can run on the server and their status. Jobs can
-        run in parallell and does not affect one another.
+        run in parallel and do not affect one another.
       </CardDescription>
     </CardHeader>
   );

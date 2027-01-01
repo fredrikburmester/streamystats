@@ -449,8 +449,8 @@ export function WatchlistItems({
         header: () => <div className="text-right">Actions</div>,
         cell: ({ row }) => {
           const watchlistItem = row.original;
-          // Use the position field directly from the item (updated by buildItemsWithUpdatedPositions)
-          const orderIndex = watchlistItem.position;
+          // Not the position field: removing an item leaves a gap in those
+          const orderIndex = currentOrderIds.indexOf(watchlistItem.item.id);
           const canMoveUp = canReorder && orderIndex > 0;
           const canMoveDown = canReorder && orderIndex < itemCount - 1;
           return (
@@ -480,6 +480,7 @@ export function WatchlistItems({
     isOwner,
     canReorder,
     itemCount,
+    currentOrderIds,
     handleMoveUp,
     handleMoveDown,
     handleRemoveItemStable,
