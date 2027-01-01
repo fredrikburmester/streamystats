@@ -1,5 +1,5 @@
 {
-  ".": "2.23.9",
+  ".": "2.23.10",
   "apps/nextjs-app": "2.0.0",
   "apps/job-server": "2.0.0",
   "packages/database": "2.0.0"
