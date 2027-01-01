@@ -48,10 +48,7 @@ async function SideBarContent({ params }: { params: Promise<{ id: string }> }) {
 
 async function HeaderContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [server, me] = await Promise.all([
-    getServer({ serverId: id }),
-    getMe(),
-  ]);
+  const server = await getServer({ serverId: id });
 
   const chatConfigured = !!(server?.chatProvider && server?.chatModel);
 
@@ -66,7 +63,6 @@ async function HeaderContent({ params }: { params: Promise<{ id: string }> }) {
         <div className="ml-auto flex items-center gap-2 sm:hidden">
           <ChatDialogWrapper
             chatConfigured={chatConfigured}
-            me={me ?? undefined}
             server={
               server
                 ? { url: server.url, internalUrl: server.internalUrl }
@@ -82,7 +78,6 @@ async function HeaderContent({ params }: { params: Promise<{ id: string }> }) {
         <GlobalSearch serverUrl={server?.url} />
         <ChatDialogWrapper
           chatConfigured={chatConfigured}
-          me={me ?? undefined}
           server={
             server
               ? { url: server.url, internalUrl: server.internalUrl }

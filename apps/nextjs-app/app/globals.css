@@ -10,6 +10,38 @@ body {
   .text-balance {
     text-wrap: balance;
   }
+
+  .text-shimmer {
+    background:
+      linear-gradient(
+        90deg,
+        hsl(var(--muted-foreground)) 40%,
+        hsl(var(--foreground)) 50%,
+        hsl(var(--muted-foreground)) 60%
+      )
+      0 0 / 250% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: text-shimmer 2s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .text-shimmer {
+      animation: none;
+      background: none;
+      color: inherit;
+    }
+  }
+}
+
+@keyframes text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
 }
 
 @layer base {
@@ -102,6 +134,11 @@ body {
 
 .rainbow-border-glow:hover {
   box-shadow: 0 0 15px currentColor;
+}
+
+/* The update notice would cover the chat's message field. */
+body:has([data-slot="chat-window"]) .update-notice {
+  display: none !important;
 }
 
 /* The update notice stays in the corner until it's dismissed. The extra room lets
