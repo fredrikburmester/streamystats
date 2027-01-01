@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.24.0](https://github.com/fredrikburmester/streamystats/compare/v2.23.10...v2.24.0) (2027-01-01)
+
+
+### Features
+
+* add Mistral AI to chat and embeddings ([#713](https://github.com/fredrikburmester/streamystats/issues/713)) ([80f67e0](https://github.com/fredrikburmester/streamystats/commit/80f67e0ca8cecb59b1301e7077f8755ba207a3bb))
+* rebuild the AI chat on the new shadcn chat components ([#717](https://github.com/fredrikburmester/streamystats/issues/717)) ([49b9077](https://github.com/fredrikburmester/streamystats/commit/49b9077d7db1153f110616307551281c0adb1eba))
+
+
+### Bug Fixes
+
+* correct outdated countries of IP addresses ([#716](https://github.com/fredrikburmester/streamystats/issues/716)) ([7df18a1](https://github.com/fredrikburmester/streamystats/commit/7df18a1ef9e6045a86e14ed3cf75a74251c6742d))
+* find people by any credit and titles however they are typed ([#715](https://github.com/fredrikburmester/streamystats/issues/715)) ([3f9dc62](https://github.com/fredrikburmester/streamystats/commit/3f9dc62064b192450521496224eb4efa30ceb45e))
+* show episode numbers and chart names on phones ([#711](https://github.com/fredrikburmester/streamystats/issues/711)) ([dc9ddb8](https://github.com/fredrikburmester/streamystats/commit/dc9ddb898a4df668e2467dfcebaf8cbf69259967))
+* show stopped replies and keep titles inline in the AI chat ([#719](https://github.com/fredrikburmester/streamystats/issues/719)) ([c195acd](https://github.com/fredrikburmester/streamystats/commit/c195acd69ff930cbd2fb36c1c6c34fa25de6b9f4))
+
 ## [2.23.10](https://github.com/fredrikburmester/streamystats/compare/v2.23.9...v2.23.10) (2027-01-01)
 
 
