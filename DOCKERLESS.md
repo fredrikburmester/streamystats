@@ -53,7 +53,7 @@ Cloning the source:
 ```bash
 git clone https://github.com/fredrikburmester/streamystats.git /opt/streamystats/src
 
-cd /opt/streamystats
+cd /opt/streamystats/src
 bun install --frozen-lockfile
 ```
 
@@ -87,7 +87,12 @@ EOF
 ```
 
 ### Running with systemd
+
+Use the PostgreSQL major version from the database setup above. If you opened a new shell, the commands default to PostgreSQL 17 on Debian Trixie. Set `PG_VER` first if your cluster uses another version.
+
 ```bash
+PG_VER=${PG_VER:-17}
+
 useradd --system --home /opt/streamystats --create-home --shell /usr/sbin/nologin --user-group streamystats
 chown -R streamystats:streamystats /opt/streamystats/{src,etc}
 
@@ -97,8 +102,8 @@ Description=Streamystats is a statistics service for Jellyfin, providing analyti
 Requires=network-online.target
 #Requires=sssd.service
 
-BindsTo=postgresql@15-main.service
-After=postgresql@15-main.service
+BindsTo=postgresql@${PG_VER}-main.service
+After=postgresql@${PG_VER}-main.service
 
 [Service]
 EnvironmentFile=/opt/streamystats/etc/db.env
@@ -126,8 +131,8 @@ Requires=network-online.target
 Requires=jellyfin.service
 After=streamystats-db-migration.service
 
-BindsTo=postgresql@15-main.service
-After=postgresql@15-main.service
+BindsTo=postgresql@${PG_VER}-main.service
+After=postgresql@${PG_VER}-main.service
 
 [Service]
 EnvironmentFile=/opt/streamystats/etc/db.env
