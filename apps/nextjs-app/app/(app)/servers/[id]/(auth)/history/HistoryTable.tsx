@@ -134,6 +134,7 @@ export function HistoryTable({
     {
       accessorFn: (row) => row.item?.name || row.session.itemName || "",
       id: "item_name",
+      enableHiding: false,
       header: "Item",
       cell: ({ row }) => {
         const itemName =
@@ -389,6 +390,13 @@ export function HistoryTable({
     }));
   }, [hideUserColumn, setColumnVisibility]);
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, item_name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data: data.data || [],
@@ -398,7 +406,7 @@ export function HistoryTable({
     state: {
       sorting,
       columnFilters,
-      columnVisibility,
+      columnVisibility: shownColumns,
     },
     manualPagination: true,
     pageCount: data?.totalPages || -1,

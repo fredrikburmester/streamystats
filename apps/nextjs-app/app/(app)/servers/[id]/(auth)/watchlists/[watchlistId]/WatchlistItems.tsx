@@ -330,6 +330,7 @@ export function WatchlistItems({
         {
           accessorFn: (row) => row.item?.name || "",
           id: "item_name",
+          enableHiding: false,
           header: "Item",
           cell: ({ row }) => {
             const watchlistItem = row.original;
@@ -554,13 +555,20 @@ export function WatchlistItems({
   const endIndex = startIndex + pageSize;
   const paginatedData = sortedData.slice(startIndex, endIndex);
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, item_name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data: paginatedData,
     columns,
     onColumnVisibilityChange: setColumnVisibility,
     state: {
-      columnVisibility,
+      columnVisibility: shownColumns,
     },
   });
 

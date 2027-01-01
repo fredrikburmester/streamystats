@@ -137,6 +137,7 @@ export function ItemWatchStatsTable({
     {
       accessorFn: (row) => row.item.name,
       id: "name",
+      enableHiding: false,
       header: () => (
         <Button variant="ghost" onClick={() => handleSortChange("name")}>
           Name
@@ -305,6 +306,13 @@ export function ItemWatchStatsTable({
     },
   ];
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data: data?.data || [],
@@ -313,7 +321,7 @@ export function ItemWatchStatsTable({
     onColumnVisibilityChange: setColumnVisibility,
     state: {
       columnFilters,
-      columnVisibility,
+      columnVisibility: shownColumns,
       sorting,
     },
     manualPagination: true,

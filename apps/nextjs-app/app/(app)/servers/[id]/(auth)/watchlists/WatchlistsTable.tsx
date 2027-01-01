@@ -353,6 +353,7 @@ export function WatchlistsTable({
   const columns: ColumnDef<typeof features, WatchlistWithItemCount>[] = [
     {
       accessorKey: "name",
+      enableHiding: false,
       header: ({ column }) => {
         return (
           <Button variant="ghost" onClick={column.getToggleSortingHandler()}>
@@ -532,13 +533,20 @@ export function WatchlistsTable({
       {},
     );
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data: watchlists,
     columns,
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
-    state: { sorting, columnVisibility },
+    state: { sorting, columnVisibility: shownColumns },
     initialState: { pagination: { pageIndex: 0, pageSize: 20 } },
   });
 

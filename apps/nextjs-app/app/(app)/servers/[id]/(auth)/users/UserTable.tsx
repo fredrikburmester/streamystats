@@ -98,6 +98,7 @@ export const UserTable: React.FC<UserTableProps> = ({
     },
     {
       accessorKey: "name",
+      enableHiding: false,
       header: ({ column }) => {
         return (
           <Button
@@ -233,6 +234,13 @@ export const UserTable: React.FC<UserTableProps> = ({
     );
   const [rowSelection, setRowSelection] = React.useState({});
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data,
@@ -244,7 +252,7 @@ export const UserTable: React.FC<UserTableProps> = ({
     state: {
       sorting,
       columnFilters,
-      columnVisibility,
+      columnVisibility: shownColumns,
       rowSelection,
     },
   });

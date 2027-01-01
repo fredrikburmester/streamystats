@@ -137,6 +137,7 @@ export function ActivityLogTable({
   const columns: ColumnDef<typeof features, Activity>[] = [
     {
       accessorKey: "name",
+      enableHiding: false,
       header: () => {
         return (
           <Button variant="ghost" onClick={() => handleSortChange("name")}>
@@ -164,10 +165,15 @@ export function ActivityLogTable({
               <span className="capitalize transition-colors duration-200 group-hover:text-primary max-md:line-clamp-2">
                 {row.getValue("name")}
               </span>
-              <span className="block truncate text-xs text-muted-foreground md:hidden">
+              <span className="block text-xs text-muted-foreground md:hidden">
                 <FormattedDate date={row.original.date} format="datetime" />
-                {` • ${row.original.type}`}
+                {` • ${row.original.type} • ${row.original.severity}`}
               </span>
+              {row.original.shortOverview && (
+                <span className="text-xs text-muted-foreground line-clamp-2 md:hidden">
+                  {row.original.shortOverview}
+                </span>
+              )}
             </span>
           </Link>
         </div>
@@ -223,6 +229,13 @@ export function ActivityLogTable({
     },
   ];
 
+  // Rows on phones are built from this column, so it always shows, also when an
+  // older saved setting hides it
+  const shownColumns = React.useMemo(
+    () => ({ ...columnVisibility, name: true }),
+    [columnVisibility],
+  );
+
   const table = useTable({
     features,
     data: data?.data || [],
@@ -232,7 +245,7 @@ export function ActivityLogTable({
     state: {
       sorting,
       columnFilters,
-      columnVisibility,
+      columnVisibility: shownColumns,
     },
     manualPagination: true,
     manualSorting: true,
