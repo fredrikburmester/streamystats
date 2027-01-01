@@ -10,3 +10,12 @@ test("Gemini supports connection checks, streaming, and tool round trips", () =>
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("default preset models are ones the providers still serve", () => {
+  const result = Bun.spawnSync(
+    [process.execPath, "lib/ai/__tests__/preset-scenarios.ts"],
+    { cwd: fileURLToPath(new URL("../../", import.meta.url)) },
+  );
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});

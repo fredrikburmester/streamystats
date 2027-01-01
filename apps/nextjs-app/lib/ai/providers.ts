@@ -27,14 +27,14 @@ export const CHAT_PROVIDER_PRESETS = {
   openai: {
     name: "OpenAI",
     baseUrl: "https://api.openai.com/v1",
-    defaultModel: "gpt-4o-mini",
+    defaultModel: "gpt-6-luna",
     requiresApiKey: true,
     provider: "openai-compatible" as ChatProvider,
   },
   anthropic: {
     name: "Anthropic",
     baseUrl: "https://api.anthropic.com",
-    defaultModel: "claude-3-5-sonnet-latest",
+    defaultModel: "claude-sonnet-5-5",
     requiresApiKey: true,
     provider: "anthropic" as ChatProvider,
   },
@@ -69,7 +69,7 @@ export const CHAT_PROVIDER_PRESETS = {
   openrouter: {
     name: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    defaultModel: "openai/gpt-4o-mini",
+    defaultModel: "openai/gpt-6-luna",
     requiresApiKey: true,
     provider: "openai-compatible" as ChatProvider,
   },
