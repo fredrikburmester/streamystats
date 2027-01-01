@@ -17,7 +17,7 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ChevronDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -26,6 +26,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,21 @@ const features = tableFeatures({
   paginatedRowModel: createPaginatedRowModel(),
   filterFns: autoFilterFns,
 });
+
+// Phones only have room for the name column, so the others are left out there
+// and sorting moves from their headers to a menu.
+const SORT_OPTIONS = [
+  { id: "name", label: "Name" },
+  { id: "total_watch_time", label: "Total Watch Time" },
+  { id: "watch_count", label: "Watch Count" },
+  { id: "official_rating", label: "Rating" },
+  { id: "community_rating", label: "User Rating" },
+  { id: "runtime", label: "Runtime" },
+  { id: "genres", label: "Genres" },
+];
+
+const phoneCellClass = (columnId: string) =>
+  columnId === "name" ? "max-md:p-3" : "max-md:hidden";
 
 export interface ItemWatchStatsTableProps {
   server: ServerPublic;
@@ -134,13 +150,13 @@ export function ItemWatchStatsTable({
       cell: ({ row }) => (
         <Link
           href={`/servers/${server.id}/library/${row.original.item.id}`}
-          className="flex flex-row items-center gap-4 group"
+          className="flex flex-row items-center gap-3 md:gap-4 group"
         >
           <div className="shrink-0 rounded overflow-hidden transition-transform duration-200">
             <Poster item={row.original.item} server={server} />
           </div>
-          <div>
-            <p className="capitalize transition-colors duration-200 group-hover:text-primary">
+          <div className="min-w-0">
+            <p className="capitalize transition-colors duration-200 group-hover:text-primary max-md:line-clamp-2">
               {row.getValue("name")}
             </p>
             <p className="text-sm text-muted-foreground">
@@ -151,6 +167,11 @@ export function ItemWatchStatsTable({
                 ` • ${row.original.item.seriesName}`}
               {row.original.item.seasonName &&
                 ` • ${row.original.item.seasonName}`}
+            </p>
+            <p className="text-sm md:hidden">
+              {row.original.watch_count > 0
+                ? `${formatDuration(row.original.total_watch_time)} • ${row.original.watch_count} ${row.original.watch_count === 1 ? "play" : "plays"}`
+                : "Not watched"}
             </p>
           </div>
         </Link>
@@ -306,17 +327,37 @@ export function ItemWatchStatsTable({
 
   return (
     <div id="library-items" className="w-full scroll-mt-20">
-      <div className="flex items-center justify-start py-4 gap-2">
+      <div className="flex flex-wrap items-center justify-start py-4 gap-2">
         <Input
           placeholder="Search items..."
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          className="max-w-sm mr-auto"
+          className="w-full md:max-w-sm mr-auto"
         />
         <LibraryDropdown libraries={libraries} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="">
+            <Button variant="outline" className="flex-1 md:hidden">
+              Sort <ArrowUpDown className="ml-2 h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {SORT_OPTIONS.map((option) => (
+              <DropdownMenuItem
+                key={option.id}
+                className="justify-between"
+                onSelect={() => handleSortChange(option.id)}
+              >
+                {option.label}
+                {currentSortBy === option.id &&
+                  (currentSortOrder === "desc" ? <ArrowDown /> : <ArrowUp />)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="hidden md:inline-flex">
               Columns <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -345,7 +386,7 @@ export function ItemWatchStatsTable({
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="max-md:hidden">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead key={header.id}>
@@ -369,7 +410,10 @@ export function ItemWatchStatsTable({
                   data-state={row.getIsSelected() && "selected"}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={phoneCellClass(cell.column.id)}
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext(),

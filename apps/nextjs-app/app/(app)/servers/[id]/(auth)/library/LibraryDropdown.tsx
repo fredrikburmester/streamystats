@@ -78,7 +78,10 @@ const LibraryDropdown = ({ libraries }: LibraryDropdownProps) => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          className="flex flex-1 items-center gap-2 md:flex-none"
+        >
           Libraries ({selectedCount}/{totalCount})
           <Check
             className={selectedCount > 0 ? "w-4 h-4 text-green-500" : "hidden"}
