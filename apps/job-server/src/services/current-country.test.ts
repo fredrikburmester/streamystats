@@ -32,13 +32,13 @@ describe("withCurrentCountry", () => {
   });
 });
 
-test("what isn't an address has no country", () => {
-  expect(getCurrentCountry("unknown")).toBeNull();
-});
+describe.skipIf(!existsSync(COUNTRY_DB_PATH))("with the country file", () => {
+  test("what isn't an address has no country", () => {
+    expect(getCurrentCountry("8.8.8.8")).toBe("US");
+    expect(getCurrentCountry("unknown")).toBeNull();
+  });
 
-test.skipIf(!existsSync(COUNTRY_DB_PATH))(
-  "a Swedish block that geoip-lite has in Austria is in Sweden",
-  () => {
+  test("a Swedish block that geoip-lite has in Austria is in Sweden", () => {
     expect(geolocateIp("90.129.192.1").geo.countryCode).toBe("SE");
-  }
-);
+  });
+});

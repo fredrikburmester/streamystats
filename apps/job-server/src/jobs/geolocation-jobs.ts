@@ -10,7 +10,7 @@ import {
   type NewUserFingerprint,
   type NewAnomalyEvent,
 } from "@streamystats/database";
-import { eq, and, isNull, isNotNull, desc, sql } from "drizzle-orm";
+import { eq, and, isNull, desc, sql } from "drizzle-orm";
 import {
   geolocateIp,
   checkImpossibleTravel,
@@ -62,15 +62,14 @@ export async function correctStoredCountries({
     .where(
       and(
         eq(activityLocations.serverId, serverId),
-        eq(activityLocations.isPrivateIp, false),
-        isNotNull(activityLocations.countryCode)
+        eq(activityLocations.isPrivateIp, false)
       )
     );
 
   let corrected = 0;
   for (const { ipAddress, countryCode } of stored) {
     const currentCountry = lookup(ipAddress);
-    if (!countryCode || !currentCountry || currentCountry === countryCode) continue;
+    if (!currentCountry || currentCountry === countryCode) continue;
     await db
       .update(activityLocations)
       .set(
@@ -91,13 +90,18 @@ export async function correctStoredCountries({
         and(
           eq(activityLocations.serverId, serverId),
           eq(activityLocations.ipAddress, ipAddress),
-          eq(activityLocations.countryCode, countryCode)
+          countryCode === null
+            ? isNull(activityLocations.countryCode)
+            : eq(activityLocations.countryCode, countryCode)
         )
       );
     corrected++;
   }
 
   if (corrected > 0) {
+    // New activities are compared with the countries known here, which would
+    // otherwise still be the old ones.
+    await calculateFingerprintsJob({ data: { serverId } });
     console.log(
       `[geolocation] action=corrected-countries serverId=${serverId} addresses=${corrected}`
     );

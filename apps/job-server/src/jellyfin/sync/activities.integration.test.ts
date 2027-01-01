@@ -195,6 +195,7 @@ describe.skipIf(!testDatabaseUrl)(
       await geolocateActivitiesJob({ data: { serverId: a.id } });
       await sync(b, "81.2.69.142");
       await geolocateActivitiesJob({ data: { serverId: b.id } });
+      await calculateFingerprintsJob({ data: { serverId: a.id } });
 
       const correct = () =>
         correctStoredCountries({ serverId: a.id, lookup: () => "SE" });
@@ -213,6 +214,25 @@ describe.skipIf(!testDatabaseUrl)(
         latitude: null,
         longitude: null,
       });
+      const [fingerprint] = await db
+        .select()
+        .from(userFingerprints)
+        .where(eq(userFingerprints.serverId, a.id));
+      expect(fingerprint?.knownCountries).toEqual(["SE"]);
+    });
+
+    test("stored locations without a country get one", async () => {
+      await sync(a, "81.2.69.142");
+      await geolocateActivitiesJob({ data: { serverId: a.id } });
+      await db
+        .update(activityLocations)
+        .set({ countryCode: null, country: null })
+        .where(eq(activityLocations.serverId, a.id));
+
+      expect(
+        await correctStoredCountries({ serverId: a.id, lookup: () => "SE" }),
+      ).toBe(1);
+      await expectLocations(a, "SE");
     });
 
     test("deleting one server's activity keeps the anomaly and the other server's rows", async () => {
