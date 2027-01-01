@@ -39,11 +39,15 @@ export const CustomBarLabel: React.FC<CustomBarLabelProps> = ({
   const maxWidth = (containerWidth ?? Number.POSITIVE_INFINITY) - fixedMargin;
 
   let displayValue = String(value);
-  // Too long for the whole chart: shorten the name, never the percent after it
-  const parts = displayValue.match(/^(.*)( [-—] [\d.]+%)$/);
-  if (parts && estimateWidth(displayValue) > maxWidth) {
-    const room = Math.floor(maxWidth / (fontSize * 0.6)) - parts[2].length - 1;
-    displayValue = `${parts[1].slice(0, Math.max(room, 1))}…${parts[2]}`;
+  // Too long for the whole chart: shorten the name, never the value after it
+  if (estimateWidth(displayValue) > maxWidth) {
+    const [, name, suffix] = displayValue.match(/^(.*)( [-—] .*)$/) ?? [
+      "",
+      displayValue,
+      "",
+    ];
+    const room = Math.floor(maxWidth / (fontSize * 0.6)) - suffix.length - 1;
+    displayValue = `${name.slice(0, Math.max(room, 1))}…${suffix}`;
   }
 
   const labelWidth = estimateWidth(displayValue);

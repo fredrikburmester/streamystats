@@ -188,7 +188,7 @@ export function HistoryTable({
                 )}
               </div>
               {row.original.item?.seriesName && (
-                <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80 max-md:line-clamp-2">
+                <div className="text-sm text-neutral-500 transition-colors duration-200 group-hover:text-primary/80">
                   {row.original.item?.seriesName}
                   {row.original.item?.seasonName &&
                     ` • ${row.original.item?.seasonName}`}
