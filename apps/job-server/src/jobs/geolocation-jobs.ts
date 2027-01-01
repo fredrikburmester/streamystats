@@ -16,7 +16,9 @@ import {
   checkImpossibleTravel,
   parseIpFromShortOverview,
   getDeviceOrClientFromActivity,
+  withCurrentCountry,
 } from "../services/geolocation";
+import { getCurrentCountry } from "../services/current-country";
 import { publishJobEvent, nowIsoMicroUtc } from "../events/job-events";
 
 const JOB_NAMES = {
@@ -37,6 +39,76 @@ const isLocationOfActivity = and(
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+// The country data only changes with a new image, so once per run is enough.
+const serversWithCurrentCountries = new Set<number>();
+
+/**
+ * Give locations stored with older data the country their address is in now, so
+ * new activities aren't compared with places the user never was in.
+ */
+export async function correctStoredCountries({
+  serverId,
+  lookup = getCurrentCountry,
+}: {
+  serverId: number;
+  lookup?: (ip: string) => string | null;
+}): Promise<number> {
+  const stored = await db
+    .selectDistinct({
+      ipAddress: activityLocations.ipAddress,
+      countryCode: activityLocations.countryCode,
+    })
+    .from(activityLocations)
+    .where(
+      and(
+        eq(activityLocations.serverId, serverId),
+        eq(activityLocations.isPrivateIp, false)
+      )
+    );
+
+  let corrected = 0;
+  for (const { ipAddress, countryCode } of stored) {
+    const currentCountry = lookup(ipAddress);
+    if (!currentCountry || currentCountry === countryCode) continue;
+    await db
+      .update(activityLocations)
+      .set(
+        withCurrentCountry(
+          {
+            countryCode,
+            country: null,
+            region: null,
+            city: null,
+            latitude: null,
+            longitude: null,
+            timezone: null,
+          },
+          currentCountry
+        )
+      )
+      .where(
+        and(
+          eq(activityLocations.serverId, serverId),
+          eq(activityLocations.ipAddress, ipAddress),
+          countryCode === null
+            ? isNull(activityLocations.countryCode)
+            : eq(activityLocations.countryCode, countryCode)
+        )
+      );
+    corrected++;
+  }
+
+  if (corrected > 0) {
+    // New activities are compared with the countries known here, which would
+    // otherwise still be the old ones.
+    await calculateFingerprintsJob({ data: { serverId } });
+    console.log(
+      `[geolocation] action=corrected-countries serverId=${serverId} addresses=${corrected}`
+    );
+  }
+  return corrected;
+}
+
 /**
  * Geolocate activities that don't have location data yet.
  * Processes activities in batches for a specific server.
@@ -52,6 +124,11 @@ export async function geolocateActivitiesJob(job: {
   );
 
   try {
+    if (!serversWithCurrentCountries.has(serverId)) {
+      await correctStoredCountries({ serverId });
+      serversWithCurrentCountries.add(serverId);
+    }
+
     // Find activities without location data that have IP in shortOverview
     const activitiesWithoutLocation = await db
       .select({

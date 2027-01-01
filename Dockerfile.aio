@@ -41,6 +41,12 @@ COPY apps/job-server ./apps/job-server
 
 WORKDIR /app/apps/job-server
 RUN bun add geoip-lite@2.0.3
+
+# The countries of addresses, as of this build. A new commit downloads them anew
+# instead of taking them from the build cache.
+ARG COMMIT_SHA
+RUN COMMIT_SHA=${COMMIT_SHA} COUNTRY_DB_PATH=/app/dbip-country.mmdb bun run download:countries
+
 RUN bun build ./src/index.ts --compile --minify --outfile job-server
 
 # ============================================
@@ -102,6 +108,8 @@ COPY --from=job-server-builder /app/apps/job-server/job-server ./job-server
 # Copy geoip-lite data to the exact path bun expects at runtime
 COPY --from=job-server-builder /app/apps/job-server/node_modules/geoip-lite/data ./node_modules/.bun/geoip-lite@2.0.3/node_modules/geoip-lite/data
 
+COPY --from=job-server-builder /app/dbip-country.mmdb ./dbip-country.mmdb
+
 # Copy Next.js standalone build
 COPY --from=nextjs-builder /app/apps/nextjs-app/.next/standalone ./
 COPY --from=nextjs-builder /app/apps/nextjs-app/.next/static ./apps/nextjs-app/.next/static
@@ -122,6 +130,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 ENV JOB_SERVER_URL=http://localhost:3005
+ENV COUNTRY_DB_PATH=/app/dbip-country.mmdb
 ENV POSTGRES_USER=postgres
 ENV POSTGRES_DB=streamystats
 # No baked-in POSTGRES_PASSWORD / DATABASE_URL so that their *_FILE variants can

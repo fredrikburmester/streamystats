@@ -1,6 +1,7 @@
 import { startOfISOWeek } from "date-fns";
 import { redirect } from "next/navigation";
 import { Container } from "@/components/Container";
+import { LocationCredit } from "@/components/locations/LocationCredit";
 import { PageTitle } from "@/components/PageTitle";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -78,6 +79,7 @@ export default async function UserSecurityPage({
         weekHistogram={weekHistogram}
         allTimeHistogram={allTimeHistogram}
       />
+      <LocationCredit className="mt-6" />
     </Container>
   );
 }

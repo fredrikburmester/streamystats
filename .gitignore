@@ -19,6 +19,9 @@ build/
 *.db
 *.sqlite
 
+# Downloaded by download:countries
+apps/job-server/data/
+
 # Logs
 logs
 *.log

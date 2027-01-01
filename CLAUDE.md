@@ -129,7 +129,7 @@ All data flows from Jellyfin into the database. Streamystats never writes back t
 | `user-sync` | `*/5 * * * *` | Syncs Jellyfin user accounts |
 | `people-sync` | `*/15 * * * *` | Syncs actors, directors, writers |
 | `embeddings-sync` | `*/15 * * * *` | Generates AI embeddings (batch: 100 from DB, 20 per API call) |
-| `geolocation-sync` | `*/15 * * * *` | Parses IPs, looks up coordinates via geoip-lite |
+| `geolocation-sync` | `*/15 * * * *` | Parses IPs, looks up coordinates via geoip-lite, and the country in a newer DB-IP file downloaded at image build (`bun run download:countries` in `apps/job-server` for dev) |
 | `fingerprint-sync` | `0 4 * * *` | Calculates user behavioral patterns |
 | `full-sync` | `0 2 * * *` | Complete re-sync of all data |
 | `deleted-items-cleanup` | `0 * * * *` | Removes soft-deleted items older than threshold |

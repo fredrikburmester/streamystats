@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Container } from "@/components/Container";
+import { LocationCredit } from "@/components/locations/LocationCredit";
 import { getServerLocationStats } from "@/lib/db/locations";
 import { getServer } from "@/lib/db/server";
 import { getUsers, isUserAdmin } from "@/lib/db/users";
@@ -54,6 +55,7 @@ export default async function SecurityLayout({
         >
           {children}
         </Suspense>
+        <LocationCredit />
       </div>
     </Container>
   );

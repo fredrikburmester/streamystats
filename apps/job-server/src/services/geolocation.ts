@@ -1,4 +1,5 @@
 import geoip from "geoip-lite";
+import { getCurrentCountry } from "./current-country";
 
 export interface GeoLocation {
   countryCode: string | null;
@@ -125,8 +126,28 @@ export function isPrivateIp(ip: string): boolean {
 }
 
 /**
- * Geolocate an IP address using geoip-lite
- * Returns null geo data for private IPs
+ * The location with the country the address is in now. The rest of it goes when
+ * the country differs, since it describes where the address used to be.
+ */
+export function withCurrentCountry(
+  geo: GeoLocation,
+  currentCountry: string | null
+): GeoLocation {
+  if (!currentCountry || currentCountry === geo.countryCode) return geo;
+  return {
+    countryCode: currentCountry,
+    country: getCountryName(currentCountry),
+    region: null,
+    city: null,
+    latitude: null,
+    longitude: null,
+    timezone: null,
+  };
+}
+
+/**
+ * Geolocate an IP address using geoip-lite, with its country checked against
+ * newer data. Returns null geo data for private IPs
  */
 export function geolocateIp(ip: string): GeoLocationResult {
   const privateIp = isPrivateIp(ip);
@@ -148,31 +169,19 @@ export function geolocateIp(ip: string): GeoLocationResult {
 
   const result = geoip.lookup(ip);
 
-  if (!result) {
-    return {
-      geo: {
-        countryCode: null,
-        country: null,
-        region: null,
-        city: null,
-        latitude: null,
-        longitude: null,
-        timezone: null,
-      },
-      isPrivateIp: false,
-    };
-  }
-
   return {
-    geo: {
-      countryCode: result.country || null,
-      country: result.country ? getCountryName(result.country) : null,
-      region: result.region || null,
-      city: result.city || null,
-      latitude: result.ll?.[0] ?? null,
-      longitude: result.ll?.[1] ?? null,
-      timezone: result.timezone || null,
-    },
+    geo: withCurrentCountry(
+      {
+        countryCode: result?.country || null,
+        country: result?.country ? getCountryName(result.country) : null,
+        region: result?.region || null,
+        city: result?.city || null,
+        latitude: result?.ll?.[0] ?? null,
+        longitude: result?.ll?.[1] ?? null,
+        timezone: result?.timezone || null,
+      },
+      getCurrentCountry(ip)
+    ),
     isPrivateIp: false,
   };
 }

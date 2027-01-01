@@ -28,6 +28,11 @@ WORKDIR /app/apps/job-server
 # Install geoip-lite with its data (the package includes pre-built data files)
 RUN bun add geoip-lite@2.0.3
 
+# The countries of addresses, as of this build. A new commit downloads them anew
+# instead of taking them from the build cache.
+ARG COMMIT_SHA
+RUN COMMIT_SHA=${COMMIT_SHA} COUNTRY_DB_PATH=/app/dbip-country.mmdb bun run download:countries
+
 # Compile for the current architecture (matches builder and runner)
 RUN bun build ./src/index.ts --compile --minify --outfile server
 
@@ -51,9 +56,12 @@ COPY --from=builder /app/apps/job-server/server ./server
 # Bun stores packages in .bun cache with version-specific paths
 COPY --from=builder /app/apps/job-server/node_modules/geoip-lite/data ./node_modules/.bun/geoip-lite@2.0.3/node_modules/geoip-lite/data
 
+COPY --from=builder /app/dbip-country.mmdb ./dbip-country.mmdb
+
 # Environment setup
 ENV NODE_ENV=production
 ENV PORT=3005
+ENV COUNTRY_DB_PATH=/app/dbip-country.mmdb
 ENV HOST=0.0.0.0
 
 LABEL org.opencontainers.image.source="https://github.com/fredrikburmester/streamystats"

@@ -17,8 +17,8 @@ export interface LocationUser {
 }
 
 export interface LocationPoint {
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   countryCode: string | null;
   country: string | null;
   city: string | null;
@@ -27,6 +27,11 @@ export interface LocationPoint {
   userId?: string | null;
   userName?: string | null;
   users?: LocationUser[];
+}
+
+export interface MappedLocation extends LocationPoint {
+  latitude: number;
+  longitude: number;
 }
 
 interface UserLocationMapProps {
@@ -44,7 +49,8 @@ export function UserLocationMap({
 }: UserLocationMapProps) {
   // Filter out locations without coordinates
   const validLocations = locations.filter(
-    (loc) => loc.latitude != null && loc.longitude != null,
+    (loc): loc is MappedLocation =>
+      loc.latitude !== null && loc.longitude !== null,
   );
 
   if (validLocations.length === 0) {
