@@ -89,9 +89,11 @@ function StepRow({ step, isRunning }: { step: ChatStep; isRunning: boolean }) {
 export function ChatSteps({
   steps,
   isRunning,
+  isStopped,
 }: {
   steps: ChatStep[];
   isRunning: boolean;
+  isStopped: boolean;
 }) {
   const [userOpen, setUserOpen] = useState<boolean>();
   const hasLookup = steps.some((step) => !isReasoningUIPart(step));
@@ -99,7 +101,7 @@ export function ChatSteps({
   const hasFailed = steps.some(isFailedStep);
 
   // A thought on its own needs no list around it.
-  if (!isRunning && steps.length === 1 && !hasLookup) {
+  if (!isRunning && !isStopped && steps.length === 1 && !hasLookup) {
     return <StepRow step={steps[0]} isRunning={false} />;
   }
 
@@ -112,7 +114,7 @@ export function ChatSteps({
           <TraceIcon>
             {isRunning ? (
               <LoaderCircle className="animate-spin" />
-            ) : steps.some(isUnfinishedStep) ? (
+            ) : isStopped ? (
               <CircleStop />
             ) : hasFailed ? (
               <CircleAlert />
@@ -120,7 +122,9 @@ export function ChatSteps({
               <CircleCheck />
             )}
           </TraceIcon>
-          <TraceTitle>{getStepsTitle({ steps, isRunning })}</TraceTitle>
+          <TraceTitle>
+            {getStepsTitle({ steps, isRunning, isStopped })}
+          </TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>

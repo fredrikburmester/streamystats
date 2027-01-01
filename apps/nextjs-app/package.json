@@ -83,6 +83,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@types/hast": "^3.0.5",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^25.9.6",
     "@types/react": "^19.3.3",

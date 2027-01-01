@@ -64,13 +64,11 @@ test("the summary counts steps and failures", () => {
   expect(getStepsTitle({ steps: [lookup, failed], isRunning: false })).toBe(
     "Done in 2 steps, 1 failed",
   );
-  const cutOff: ChatStep = {
-    type: "tool-searchItems",
-    toolCallId: "c",
-    state: "input-available",
-    input: {},
-  };
-  expect(getStepsTitle({ steps: [lookup, cutOff], isRunning: false })).toBe(
-    "Stopped after 2 steps",
-  );
+  expect(
+    getStepsTitle({
+      steps: [lookup, thought],
+      isRunning: false,
+      isStopped: true,
+    }),
+  ).toBe("Stopped after 2 steps");
 });
