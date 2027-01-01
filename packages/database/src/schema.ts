@@ -53,7 +53,7 @@ const tsvector = customType<{
     return value;
   },
 });
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 // =============================================================================
 // Shared JSON Types
@@ -508,6 +508,13 @@ export const items = pgTable(
     index("items_series_id_idx").on(table.seriesId),
     index("items_library_id_idx").on(table.libraryId),
     index("items_search_vector_idx").using("gin", table.searchVector),
+    // search_key() comes from migration 0050
+    index("items_search_key_idx")
+      .using(
+        "gin",
+        sql`search_key(${table.name}, ${table.originalTitle}) gin_trgm_ops`
+      )
+      .where(sql`${table.deletedAt} IS NULL`),
   ]
 );
 
@@ -906,6 +913,10 @@ export const people = pgTable(
       table.name
     ),
     index("people_search_vector_idx").using("gin", table.searchVector),
+    index("people_search_key_idx").using(
+      "gin",
+      sql`search_key(${table.name}, NULL) gin_trgm_ops`
+    ),
     index("people_server_id_idx").on(table.serverId),
   ]
 );

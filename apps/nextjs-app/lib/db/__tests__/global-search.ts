@@ -11,7 +11,7 @@ import {
   sessions,
   users,
 } from "@streamystats/database";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { NextRequest } from "next/server";
 
@@ -49,6 +49,19 @@ describe.skipIf(!testUrl)("global search", () => {
     { name: "El Camino: A Breaking Bad Movie", type: "Movie" },
     { name: "Spirited Away", type: "Movie", originalTitle: "千と千尋の神隠し" },
     { name: "Сталкер", type: "Movie" },
+    { name: "Amélie", type: "Movie" },
+    { name: "X-Men", type: "Movie" },
+    { name: "Tron.1982.1080p", type: "Movie", originalTitle: "Tron" },
+    { name: "Ocean's Eleven", type: "Movie" },
+    { name: "Fast & Furious", type: "Movie" },
+    { name: "Her Story", type: "Series" },
+    { name: "Christmas Eve", type: "Movie" },
+    { name: "Christopher", type: "Movie" },
+    { name: "Da Capo", type: "Movie", communityRating: 9 },
+    { name: "Då och nu", type: "Movie", communityRating: 2 },
+    { name: "Hercules", type: "Series", communityRating: 10 },
+    { name: "Mixtape", type: "Folder" },
+    { name: "Mixtape", type: "Playlist" },
     { name: "Björn Ärlig", type: "Movie" },
     { name: "Harry Potter and the Philosopher's Stone", type: "Movie" },
     { name: "Spider-Man", type: "Movie" },
@@ -133,7 +146,7 @@ describe.skipIf(!testUrl)("global search", () => {
     const [film] = await db
       .select({ id: items.id })
       .from(items)
-      .where(eq(items.serverId, serverId))
+      .where(and(eq(items.serverId, serverId), eq(items.name, "House")))
       .limit(1);
     if (!film) throw new Error("Missing item");
     await db.insert(people).values(
@@ -151,6 +164,38 @@ describe.skipIf(!testUrl)("global search", () => {
         type,
       })),
     );
+    const idOf = async (name: string) => {
+      const [item] = await db
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.serverId, serverId), eq(items.name, name)))
+        .limit(1);
+      if (!item) throw new Error(`Missing ${name}`);
+      return item.id;
+    };
+    const credits: [string, string, [string, string][]][] = [
+      [
+        "zoe",
+        "Zoë Nolan",
+        [
+          ["Lofty", "Director"],
+          ["Lofty", "Actor"],
+          ["Romance", "Director"],
+        ],
+      ],
+      ["adam", "Adam Nolan", [["Lofty", "Director"]]],
+      ["north", "Nolan North", [["Pilot", "GuestStar"]]],
+      ["band", "Nolan Band", [["House Party", "Artist"]]],
+      ["gone", "Nolan Gone", [["Demolished House", "Actor"]]],
+    ];
+    for (const [id, name, roles] of credits) {
+      const personId = `${id}-${suffix}`;
+      await db.insert(people).values({ serverId, id: personId, name });
+      for (const [title, type] of roles)
+        await db
+          .insert(itemPeople)
+          .values({ serverId, itemId: await idOf(title), personId, type });
+    }
     await db.insert(sessions).values(
       [film.id, null].map((itemId, index) => ({
         id: `session-${index}-${suffix}`,
@@ -239,6 +284,86 @@ describe.skipIf(!testUrl)("global search", () => {
     }
     expect(await find("сталкер")).toEqual(["Сталкер"]);
     expect(await find("ärlig")).toEqual(["Björn Ärlig"]);
+  });
+
+  test("accents, punctuation and symbols don't have to be typed", async () => {
+    for (const [query, title] of [
+      ["amelie", "Amélie"],
+      ["bjorn arlig", "Björn Ärlig"],
+      ["xmen", "X-Men"],
+      ["x men", "X-Men"],
+      ["spiderman", "Spider-Man"],
+      ["oceans eleven", "Ocean's Eleven"],
+      ["ocean’s eleven", "Ocean's Eleven"],
+      ["fast and furious", "Fast & Furious"],
+      ["tron", "Tron.1982.1080p"],
+    ] as const) {
+      const found = await globalSearch(serverId, query, viewerId);
+      expect(found.items[0]).toMatchObject({ title, rank: 1 });
+    }
+  });
+
+  test("a whole word comes before the start of a longer one", async () => {
+    expect(await find("her", 2)).toEqual(["Her Story", "Hercules"]);
+  });
+
+  test("leaves folders out, and calls only movies movies", async () => {
+    const response = await searchRoute(
+      new NextRequest("http://localhost/api/search?q=mixtape&format=ids"),
+    );
+    const { data } = await response.json();
+    expect(data.movies).toEqual([]);
+    expect(data.other).toHaveLength(1);
+    expect(data.total).toBe(1);
+  });
+
+  test("a typed accent counts between titles that fit as well", async () => {
+    expect(await find("då", 2)).toEqual(["Då och nu", "Da Capo"]);
+    expect((await find("da", 2))[0]).toBe("Da Capo");
+  });
+
+  test("people come by how many titles they are in", async () => {
+    const names = async (params: Record<string, string>) =>
+      (await request({ limit: "10", ...params })).actors.map((a) => a.title);
+    // More titles here, then the alphabet, and never who has none left
+    expect(await names({ q: "nolan", type: "people" })).toEqual([
+      "Zoë Nolan",
+      "Adam Nolan",
+      "Nolan North",
+    ]);
+    // By any of their credits, and a guest star acts too
+    expect(await names({ q: "nolan", type: "actors" })).toEqual([
+      "Nolan North",
+      "Zoë Nolan",
+    ]);
+    expect(await names({ q: "nolan", type: "directors" })).toEqual([
+      "Zoë Nolan",
+      "Adam Nolan",
+    ]);
+    // Musicians only where everything is searched
+    expect(await names({ q: "nolan" })).toContain("Nolan Band");
+    // An exact name brings no lookalikes, and an accent isn't needed
+    expect(await names({ q: "zoe nolan", type: "people" })).toEqual([
+      "Zoë Nolan",
+    ]);
+  });
+
+  test("the ids format keeps the order of people over all lists", async () => {
+    const response = await searchRoute(
+      new NextRequest(
+        "http://localhost/api/search?q=nolan&format=ids&type=people",
+      ),
+    );
+    const { data } = await response.json();
+    expect(data.people).toEqual(
+      ["zoe", "adam", "north"].map((name) => `${name}-${suffix}`),
+    );
+    expect(data.actors).toEqual([`north-${suffix}`]);
+  });
+
+  test("a title that fits keeps out those that only look a bit like it", async () => {
+    expect(await find("christmaz")).toContain("Christopher");
+    expect(await find("christmas")).toEqual(["Christmas Eve"]);
   });
 
   test("one or two letters match the start of a word first", async () => {
