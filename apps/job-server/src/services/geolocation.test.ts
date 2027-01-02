@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   parseActivityName,
   getDeviceOrClientFromActivity,
+  isPrivateIp,
   parseIpFromShortOverview,
   type ParsedActivityName,
 } from "./geolocation";
@@ -464,3 +465,24 @@ describe("parseIpFromShortOverview", () => {
   }
 });
 
+
+describe("isPrivateIp", () => {
+  test.each([
+    "10.0.0.1",
+    "172.16.0.1",
+    "192.168.1.1",
+    "100.64.0.0",
+    "100.101.102.103",
+    "100.127.255.255",
+    "fd7a:115c:a1e0::1",
+  ])("treats %s as private", (ip) => {
+    expect(isPrivateIp(ip)).toBe(true);
+  });
+
+  test.each(["8.8.8.8", "100.63.255.255", "100.128.0.0", "101.64.0.1"])(
+    "treats %s as public",
+    (ip) => {
+      expect(isPrivateIp(ip)).toBe(false);
+    },
+  );
+});

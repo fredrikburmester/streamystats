@@ -115,6 +115,8 @@ export function isPrivateIp(ip: string): boolean {
   if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
   // 192.168.0.0/16
   if (parts[0] === 192 && parts[1] === 168) return true;
+  // 100.64.0.0/10 (RFC 6598 shared address space: CGNAT, Tailscale)
+  if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
   // 127.0.0.0/8 (loopback)
   if (parts[0] === 127) return true;
   // 169.254.0.0/16 (link-local)
