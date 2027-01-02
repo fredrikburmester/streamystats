@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.1](https://github.com/fredrikburmester/streamystats/compare/v2.24.0...v2.24.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* tighten image and watched requests to Jellyfin ([#721](https://github.com/fredrikburmester/streamystats/issues/721)) ([7c1ca85](https://github.com/fredrikburmester/streamystats/commit/7c1ca850e2bb5985845cfc46e93786912dabe577))
+
 ## [2.24.0](https://github.com/fredrikburmester/streamystats/compare/v2.23.10...v2.24.0) (2027-01-01)
 
 
