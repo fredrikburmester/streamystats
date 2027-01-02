@@ -16,21 +16,29 @@ const nextConfig = {
     // Without a cap Next.js may fill half the free disk, which on a NAS can
     // mean terabytes; posters at a few sizes fit comfortably in 1 GB.
     maximumDiskCacheSize: 1024 * 1024 * 1024,
-    // Broad remote patterns are required because Jellyfin servers are
-    // self-hosted at arbitrary domains/IPs. The Next.js image optimizer
-    // proxies album art and backdrops from whichever Jellyfin host the
-    // user has configured, so we cannot restrict to a fixed allowlist.
-    remotePatterns: [
-      {
-        protocol: "http",
+    // Jellyfin servers are self-hosted, often on a private address, so the
+    // host can't be fixed here: proxy.ts only lets images of the visitor's own
+    // server through. The paths can be, as a second limit on what is fetched.
+    remotePatterns: ["http", "https"].flatMap((protocol) =>
+      ["**/Items/*/Images/**", "**/UserImage"].map((pathname) => ({
+        protocol,
         hostname: "*",
-      },
-      {
-        protocol: "https",
-        hostname: "*",
-      },
-    ],
+        pathname,
+      })),
+    ),
+    // No page shows images of our own through the optimizer
+    localPatterns: [],
   },
+  // Next.js shows proxy.ts a parameter with one of its internal prefixes in
+  // place of the plain one, while the optimizer reads the plain one. Nothing
+  // sends these for images, so the two never get to disagree on the address.
+  rewrites: async () => ({
+    beforeFiles: ["nxtPurl", "nxtIurl"].map((key) => ({
+      source: "/_next/image",
+      has: [{ type: "query", key }],
+      destination: "/not-found",
+    })),
+  }),
   experimental: {
     serverActions: {
       bodySizeLimit: "500mb",

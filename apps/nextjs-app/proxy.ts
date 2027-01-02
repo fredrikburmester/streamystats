@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { basePath } from "@/lib/utils";
 import { getServer, getServers } from "./lib/db/server";
 import { jellyfinHeaders } from "./lib/jellyfin-auth";
+import { isJellyfinImageUrl } from "./lib/jellyfin-image-url";
 import { parsePublicUrl, withPublicHost } from "./lib/public-url";
 import { isAllowedServerFunctionRequest } from "./lib/server-action-request";
 import { getInternalUrl } from "./lib/server-url";
@@ -117,10 +118,9 @@ export const config = {
      * Match all request paths except for the ones starting with:
      * - api (API routes)
      * - _next/static (static files)
-     * - _next/image (image optimization files)
      * - favicon, icons, metadata, and static assets
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|favicon.svg|favicon-96x96.png|icon.png|apple-icon.png|apple-touch-icon.*|web-app-manifest-|manifest.json|sql-js/.*).*)",
+    "/((?!api|_next/static|favicon.ico|favicon.svg|favicon-96x96.png|icon.png|apple-icon.png|apple-touch-icon.*|web-app-manifest-|manifest.json|sql-js/.*).*)",
   ],
 };
 
@@ -183,6 +183,16 @@ const parsePathname = (pathname: string) => {
   return {};
 };
 
+async function readSessionToken(token: string): Promise<SessionUser> {
+  const { payload } = await jwtVerify(token, SESSION_SECRET);
+  return {
+    id: payload.id as string,
+    name: payload.name as string,
+    serverId: payload.serverId as number,
+    isAdmin: payload.isAdmin as boolean,
+  };
+}
+
 /**
  * Retrieves the user from the signed session cookie.
  * The JWT signature ensures the cookie cannot be tampered with.
@@ -201,14 +211,7 @@ const getSessionUser = async (
 
   try {
     // Verify JWT signature - this ensures the cookie hasn't been tampered with
-    const { payload } = await jwtVerify(sessionCookie.value, SESSION_SECRET);
-
-    const session: SessionUser = {
-      id: payload.id as string,
-      name: payload.name as string,
-      serverId: payload.serverId as number,
-      isAdmin: payload.isAdmin as boolean,
-    };
+    const session = await readSessionToken(sessionCookie.value);
 
     if (
       await getMergedUserTarget({
@@ -396,6 +399,38 @@ const validateJellyfinToken = async (
   }
 };
 
+/**
+ * Lets the image optimizer load only images of the visitor's own Jellyfin
+ * server. A page has dozens of them, so the signed session is enough here and
+ * Jellyfin isn't asked about the token each time.
+ */
+async function handleImageRequest(request: NextRequest) {
+  const refused = (status: number) => new NextResponse(null, { status });
+  const cookie = request.cookies.get("streamystats-session");
+  if (!cookie?.value) return refused(401);
+
+  let session: SessionUser;
+  try {
+    session = await readSessionToken(cookie.value);
+  } catch {
+    return refused(401);
+  }
+
+  const [imageUrl, ...otherUrls] = request.nextUrl.searchParams.getAll("url");
+  if (!imageUrl || otherUrls.length > 0) return refused(400);
+
+  const cached = await getCachedServer(session.serverId.toString());
+  if (!cached || !isJellyfinImageUrl({ imageUrl, server: cached })) {
+    // The address may have been changed in the settings moments ago
+    const current = await getServer({ serverId: session.serverId });
+    if (!current || !isJellyfinImageUrl({ imageUrl, server: current })) {
+      return refused(400);
+    }
+  }
+
+  return NextResponse.next();
+}
+
 export async function proxy(request: NextRequest) {
   return applySecurityHeaders(request, await handleProxy(request));
 }
@@ -411,6 +446,8 @@ async function handleProxy(request: NextRequest) {
   }
 
   const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/_next/image")) return handleImageRequest(request);
+
   const { id, page, subPage, name, userSubPage } = parsePathname(pathname);
 
   const servers = await getCachedServers();
