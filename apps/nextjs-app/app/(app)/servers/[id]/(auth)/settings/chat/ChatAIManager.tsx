@@ -96,6 +96,13 @@ const PROVIDER_PRESETS = {
     requiresApiKey: true,
     provider: "openai-compatible" as ChatProvider,
   },
+  "aiapi-network": {
+    name: "AI API (aiapi.network)",
+    baseUrl: "https://api.aiapi.network/v1",
+    defaultModel: "glm-5.3-flash",
+    requiresApiKey: true,
+    provider: "openai-compatible" as ChatProvider,
+  },
   ollama: {
     name: "Ollama",
     baseUrl: "http://localhost:11434/v1",
@@ -275,6 +282,9 @@ export function ChatAIManager({ server }: { server: ServerPublic }) {
                   <SelectItem value="fireworks">Fireworks AI</SelectItem>
                   <SelectItem value="groq">Groq</SelectItem>
                   <SelectItem value="openrouter">OpenRouter</SelectItem>
+                  <SelectItem value="aiapi-network">
+                    AI API (aiapi.network)
+                  </SelectItem>
                   <SelectItem value="ollama">Ollama (Local)</SelectItem>
                   <SelectItem value="lm-studio">LM Studio (Local)</SelectItem>
                   <SelectItem value="custom">Custom</SelectItem>
