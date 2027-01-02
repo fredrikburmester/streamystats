@@ -96,6 +96,14 @@ const PROVIDER_PRESETS = {
     requiresApiKey: true,
     provider: "openai-compatible" as EmbeddingProvider,
   },
+  "aiapi-network": {
+    name: "AI API (aiapi.network)",
+    baseUrl: "https://api.aiapi.network/v1",
+    defaultModel: "text-embedding-3-small",
+    defaultDimensions: 1536,
+    requiresApiKey: true,
+    provider: "openai-compatible" as EmbeddingProvider,
+  },
   ollama: {
     name: "Ollama",
     baseUrl: "http://localhost:11434",
@@ -377,6 +385,9 @@ export function EmbeddingsManager({ server }: { server: ServerPublic }) {
                   <SelectItem value="fireworks">Fireworks AI</SelectItem>
                   <SelectItem value="voyage">Voyage AI</SelectItem>
                   <SelectItem value="openrouter">OpenRouter</SelectItem>
+                  <SelectItem value="aiapi-network">
+                    AI API (aiapi.network)
+                  </SelectItem>
                   <SelectItem value="ollama">Ollama (Local)</SelectItem>
                   <SelectItem value="lm-studio">LM Studio (Local)</SelectItem>
                   <SelectItem value="localai">LocalAI (Local)</SelectItem>

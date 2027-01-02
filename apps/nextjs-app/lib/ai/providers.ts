@@ -81,6 +81,13 @@ export const CHAT_PROVIDER_PRESETS = {
     requiresApiKey: true,
     provider: "openai-compatible" as ChatProvider,
   },
+  "aiapi-network": {
+    name: "AI API (aiapi.network)",
+    baseUrl: "https://api.aiapi.network/v1",
+    defaultModel: "glm-5.3-flash",
+    requiresApiKey: true,
+    provider: "openai-compatible" as ChatProvider,
+  },
   ollama: {
     name: "Ollama",
     baseUrl: "http://localhost:11434/v1",
