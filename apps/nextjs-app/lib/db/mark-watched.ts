@@ -14,6 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
+import { isJellyfinId } from "@/lib/jellyfin-id";
 import { getInternalUrl } from "@/lib/server-url";
 import { getSession } from "@/lib/session";
 
@@ -109,6 +110,10 @@ export async function markItemWatched(
   const serverIdNum = Number(serverId);
   if (session.serverId !== serverIdNum) {
     return { success: false, message: "Server mismatch" };
+  }
+
+  if (!isJellyfinId(itemId)) {
+    return { success: false, message: "Invalid item ID" };
   }
 
   const server = await db.query.servers.findFirst({

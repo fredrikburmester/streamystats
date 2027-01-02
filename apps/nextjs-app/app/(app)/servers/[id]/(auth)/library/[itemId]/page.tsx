@@ -15,6 +15,7 @@ import {
 } from "@/lib/db/similar-statistics";
 import { getMe, getViewerUserId, isUserAdmin } from "@/lib/db/users";
 import { jellyfinHeaders } from "@/lib/jellyfin-auth";
+import { isJellyfinId } from "@/lib/jellyfin-id";
 import { getInternalUrl } from "@/lib/server-url";
 import { getToken } from "@/lib/token";
 import { CastSection } from "./CastSection";
@@ -29,6 +30,7 @@ async function getItemPlayedStatus(
   userId: string,
   itemId: string,
 ): Promise<boolean> {
+  if (!isJellyfinId(itemId)) return false;
   try {
     const response = await fetch(
       `${serverUrl}/Items/${itemId}?userId=${encodeURIComponent(userId)}`,
